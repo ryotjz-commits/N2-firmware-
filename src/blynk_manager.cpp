@@ -85,8 +85,22 @@ bool BlynkManagerN2::connected() const {
   return Blynk.connected();
 }
 
-BLYNK_CONNECTED() { blynkManager.connectedSync(); }
-BLYNK_WRITE(V1) { relay.setRelay(0, param.asInt() != 0, SRC_BLYNK); }
-BLYNK_WRITE(V2) { relay.setRelay(1, param.asInt() != 0, SRC_BLYNK); }
-BLYNK_WRITE(V3) { relay.setRelay(2, param.asInt() != 0, SRC_BLYNK); }
-BLYNK_WRITE(V4) { relay.setRelay(3, param.asInt() != 0, SRC_BLYNK); }
+BLYNK_CONNECTED() {
+  blynkManager.connectedSync();
+}
+// CH1 = V0
+BLYNK_WRITE(V0) {
+  relay.setRelay(0, param.asInt() != 0, SRC_BLYNK);
+}
+// CH2 = V1
+BLYNK_WRITE(V1) {
+  relay.setRelay(1, param.asInt() != 0, SRC_BLYNK);
+}
+// CH3 = V2
+BLYNK_WRITE(V2) {
+  relay.setRelay(2, param.asInt() != 0, SRC_BLYNK);
+}
+// CH4 = V3
+BLYNK_WRITE(V3) {
+  relay.setRelay(3, param.asInt() != 0, SRC_BLYNK);
+}
