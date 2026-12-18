@@ -25,6 +25,28 @@ bool TimerSchedule::getScheduleStatus(uint8_t ch){
  if(ch>=4)return false;
  return storage.getSchedule(ch).enabled;
 }
+
+bool TimerSchedule::getScheduleInfo(uint8_t ch, ChannelSchedule &schedule, bool &windowActive, uint16_t &minutesToChange, bool &nextOn){
+ if(ch>=4){schedule=ChannelSchedule();windowActive=false;minutesToChange=0;nextOn=false;return false;}
+ schedule=storage.getSchedule(ch);
+ windowActive=false;minutesToChange=0;nextOn=false;
+ if(!schedule.enabled || schedule.onMinute>=1440 || schedule.offMinute>=1440 || schedule.onMinute==schedule.offMinute)return true;
+ struct tm ti;
+ if(!getLocalTime(&ti,0))return false;
+ uint16_t nowMinute=(uint16_t)(ti.tm_hour*60+ti.tm_min);
+ if(schedule.onMinute<schedule.offMinute){
+  windowActive=(nowMinute>=schedule.onMinute && nowMinute<schedule.offMinute);
+  if(windowActive){minutesToChange=(uint16_t)(schedule.offMinute-nowMinute);nextOn=false;}
+  else {minutesToChange=(uint16_t)((schedule.onMinute+1440-nowMinute)%1440);nextOn=true;}
+ }else{
+  windowActive=(nowMinute>=schedule.onMinute || nowMinute<schedule.offMinute);
+  if(windowActive){
+   minutesToChange=(nowMinute>=schedule.onMinute)?(uint16_t)(1440-nowMinute+schedule.offMinute):(uint16_t)(schedule.offMinute-nowMinute);
+   nextOn=false;
+  }else{minutesToChange=(uint16_t)(schedule.onMinute-nowMinute);nextOn=true;}
+ }
+ return true;
+}
 void TimerSchedule::setSchedule(uint8_t ch,bool enabled,uint16_t onMinute,uint16_t offMinute){
  if(ch>=4 || onMinute>=1440 || offMinute>=1440)return;
  ChannelSchedule s;
