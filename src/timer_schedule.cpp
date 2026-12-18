@@ -25,6 +25,54 @@ bool TimerSchedule::getScheduleStatus(uint8_t ch){
  if(ch>=4)return false;
  return storage.getSchedule(ch).enabled;
 }
-void TimerSchedule::setSchedule(uint8_t ch,bool enabled,uint16_t onMinute,uint16_t offMinute){if(ch>=4)return;ChannelSchedule s;s.enabled=enabled;s.onMinute=onMinute;s.offMinute=offMinute;storage.setSchedule(ch,s);scheduleApplied[ch]=false;}
-void TimerSchedule::update(){uint32_t now=millis();for(uint8_t i=0;i<4;i++){ChannelTimer t=storage.getTimer(i);if(t.active && now-timerStart[i]>=t.remainingMs){relay.setRelay(i,t.target,SRC_TIMER);cancelTimer(i);}}
- struct tm ti; if(!getLocalTime(&ti,5))return; int minute=ti.tm_hour*60+ti.tm_min; if(minute==lastMinute)return; lastMinute=minute; for(uint8_t i=0;i<4;i++){ChannelSchedule s=storage.getSchedule(i);if(!s.enabled)continue; if(minute==s.onMinute)relay.setRelay(i,true,SRC_SCHEDULE); if(minute==s.offMinute)relay.setRelay(i,false,SRC_SCHEDULE);} }
+void TimerSchedule::setSchedule(uint8_t ch,bool enabled,uint16_t onMinute,uint16_t offMinute){
+ if(ch>=4 || onMinute>=1440 || offMinute>=1440)return;
+ ChannelSchedule s;
+ s.enabled=enabled;
+ s.onMinute=onMinute;
+ s.offMinute=offMinute;
+ storage.setSchedule(ch,s);
+ scheduleApplied[ch]=false;
+}
+
+void TimerSchedule::update(){
+ const uint32_t now=millis();
+
+ // Timer tetap diproses independen dari jadwal harian.
+ for(uint8_t i=0;i<4;i++){
+  ChannelTimer t=storage.getTimer(i);
+  if(t.active && (uint32_t)(now-timerStart[i])>=t.remainingMs){
+   relay.setRelay(i,t.target,SRC_TIMER);
+   cancelTimer(i);
+  }
+ }
+
+ // Jadwal membutuhkan waktu lokal yang valid dari NTP.
+ struct tm ti;
+ if(!getLocalTime(&ti,100))return;
+ const int minuteOfDay=ti.tm_hour*60+ti.tm_min;
+ const int minuteKey=ti.tm_yday*1440+minuteOfDay;
+ if(minuteKey==lastMinute)return;
+ lastMinute=minuteKey;
+
+ for(uint8_t i=0;i<4;i++){
+  ChannelSchedule s=storage.getSchedule(i);
+  if(!s.enabled)continue;
+  if(s.onMinute>=1440 || s.offMinute>=1440)continue;
+
+  // Tentukan kondisi ON untuk jadwal normal maupun melewati tengah malam.
+  bool shouldBeOn=false;
+  if(s.onMinute<s.offMinute){
+   shouldBeOn=(minuteOfDay>=s.onMinute && minuteOfDay<s.offMinute);
+  }else if(s.onMinute>s.offMinute){
+   shouldBeOn=(minuteOfDay>=s.onMinute || minuteOfDay<s.offMinute);
+  } // Jika jam ON dan OFF sama, jadwal dianggap tidak memiliki rentang aktif.
+
+  // Terapkan sekali saat boot/perubahan jadwal, lalu hanya saat status berubah.
+  if(!scheduleApplied[i] || scheduleState[i]!=shouldBeOn){
+   relay.setRelay(i,shouldBeOn,SRC_SCHEDULE);
+   scheduleState[i]=shouldBeOn;
+   scheduleApplied[i]=true;
+  }
+ }
+}
