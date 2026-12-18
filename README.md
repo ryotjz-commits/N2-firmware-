@@ -3,7 +3,7 @@
 Firmware modular untuk ESP32 DevKit V1, dashboard lokal AP, 4 relay ACTIVE HIGH, tombol fisik, Blynk, timer, dan jadwal harian.
 
 ## Build otomatis GitHub Actions
-Push folder ini ke repository GitHub. Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library Blynk, lalu compile. Hasil build tersedia sebagai artifact `N2_IOT-firmware`.
+Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library Blynk, lalu menyalin sketch ke folder staging bernama `N2_IOT` sebelum compile. Ini menghindari error Arduino CLI ketika nama repository GitHub berbeda dari nama file `.ino` (misalnya repository `N2-firmware-`). Workflow mendukung dua susunan: folder `N2_IOT/` di root repository, atau isi project langsung di root repository. Hasil build tersedia sebagai artifact `N2_IOT-firmware`.
 
 ## Struktur
 - `N2_IOT.ino` — urutan setup/loop utama.
@@ -22,8 +22,8 @@ Push folder ini ke repository GitHub. Workflow `.github/workflows/build.yml` mem
 - `WiFi`, `WebServer`, `Preferences` dan `time` disediakan oleh ESP32 core.
 
 ## GitHub Actions
-1. Buat repository, upload seluruh isi folder `N2_IOT` ke root repository (termasuk `.github`).
-2. Push ke branch `main` atau jalankan Actions manual.
+1. Buat repository, lalu upload seluruh folder project `N2_IOT` beserta `.github` (boleh sebagai folder `N2_IOT/` atau isinya langsung ke root repository).
+2. Push ke branch `main` atau jalankan Actions manual. Workflow akan menyiapkan folder sketch dengan nama yang sesuai otomatis.
 3. Buka tab Actions → workflow Build N2 IOT → unduh artifact `N2_IOT-firmware`.
 4. Ekstrak artifact dan upload file `.bin` dengan esptool/ESP Flash Download Tool. Untuk compile lokal Arduino IDE, buka `N2_IOT.ino` dengan struktur folder tetap utuh.
 
