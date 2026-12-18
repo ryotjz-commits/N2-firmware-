@@ -1,1 +1,32 @@
-
+name: Build N2 IOT
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+      - name: Configure Arduino CLI
+        run: arduino-cli config init
+      - name: Install ESP32 core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+      - name: Install Blynk library
+        run: arduino-cli lib install Blynk
+      - name: Compile
+        run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build .
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: N2_IOT-firmware
+          path: |
+            build/*.bin
+            build/*.elf
+          if-no-files-found: warn
