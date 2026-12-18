@@ -40,3 +40,9 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - Pemulihan timer setelah reboot memakai sisa durasi yang tersimpan saat timer dibuat; karena jam monotonic millis() di-reset saat boot, firmware memulai ulang hitung mundur penuh dari boot. Untuk timer yang harus akurat melewati restart/padam, diperlukan RTC atau timestamp epoch NTP.
 - WebServer bawaan ESP32 bersifat polling di loop; operasi scan WiFi dapat memerlukan beberapa detik. Hindari menjalankan scan berulang.
 - Untuk beban induktif/mains, gunakan isolasi, sekering, enclosure, dan wiring sesuai standar keselamatan.
+
+## Jadwal Harian Mandiri per Channel
+- CH1, CH2, CH3, dan CH4 memiliki status aktif/nonaktif serta jam ON/OFF yang disimpan terpisah di Preferences.
+- Dashboard menampilkan waktu ON/OFF, apakah channel sedang berada dalam periode ON, status output relay, dan perkiraan menit menuju pergantian berikutnya.
+- Jadwal mendukung rentang melewati tengah malam (contoh 22:00 sampai 06:00).
+- Waktu mengikuti konfigurasi WIB (UTC+7) dan memerlukan sinkronisasi NTP.
