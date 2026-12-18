@@ -3,6 +3,15 @@
 #include "storage.h"
 #include "relay.h"
 #include "wifi_manager.h"
+// Blynk 1.4.0 mewajibkan kedua macro ini tersedia saat kompilasi.
+// Auth Token tetap dibaca dinamis dari Preferences saat runtime.
+// ID dan nama template Blynk adalah metadata compile-time pada library Blynk.
+#ifndef BLYNK_TEMPLATE_ID
+#define BLYNK_TEMPLATE_ID "TMPL_N2_IOT_RUNTIME"
+#endif
+#ifndef BLYNK_TEMPLATE_NAME
+#define BLYNK_TEMPLATE_NAME "N2 IOT"
+#endif
 #define BLYNK_PRINT Serial
 #include <BlynkSimpleEsp32.h>
 BlynkManagerN2 blynkManager;
