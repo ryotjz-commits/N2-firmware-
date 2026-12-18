@@ -1,6 +1,10 @@
 #pragma once
 #include <Arduino.h>
 
+// Identitas template Blynk: ditetapkan di firmware saat kompilasi.
+#define BLYNK_TEMPLATE_ID "TMPL643ZuW4to"
+#define BLYNK_TEMPLATE_NAME "Novia Home"
+
 // Konfigurasi perangkat keras N2 IOT
 static constexpr uint8_t RELAY_COUNT = 4;
 static constexpr uint8_t RELAY_PINS[RELAY_COUNT] = {23, 22, 21, 19};
