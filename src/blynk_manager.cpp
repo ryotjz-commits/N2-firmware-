@@ -7,10 +7,10 @@
 // Auth Token tetap dibaca dinamis dari Preferences saat runtime.
 // ID dan nama template Blynk adalah metadata compile-time pada library Blynk.
 #ifndef BLYNK_TEMPLATE_ID
-#define BLYNK_TEMPLATE_ID "TMPL_N2_IOT_RUNTIME"
+#define BLYNK_TEMPLATE_ID "TMPL643ZuW4to"
 #endif
 #ifndef BLYNK_TEMPLATE_NAME
-#define BLYNK_TEMPLATE_NAME "N2 IOT"
+#define BLYNK_TEMPLATE_NAME "Novia Home"
 #endif
 #define BLYNK_PRINT Serial
 #include <BlynkSimpleEsp32.h>
