@@ -3,7 +3,6 @@
 #include "storage.h"
 #include "relay.h"
 #include "wifi_manager.h"
-#include "timer_schedule.h"
 
 #define BLYNK_PRINT Serial
 #include <BlynkSimpleEsp32.h>
@@ -89,49 +88,6 @@ bool BlynkManagerN2::connected() const {
 BLYNK_CONNECTED() {
   blynkManager.connectedSync();
 }
-
-// Timer command datastream V4-V7 (String): ON,seconds | OFF,seconds | CANCEL
-static void handleTimerCommand(uint8_t ch, const String& raw) {
-  String command = raw;
-  command.trim();
-  command.toUpperCase();
-  if (command == "CANCEL") {
-    timerSchedule.cancelTimer(ch);
-    return;
-  }
-  int comma = command.indexOf(',');
-  if (comma <= 0) return;
-  String target = command.substring(0, comma);
-  uint32_t seconds = (uint32_t)command.substring(comma + 1).toInt();
-  if (seconds == 0 || seconds > 604800UL) return; // maximum seven days
-  if (target != "ON" && target != "OFF") return;
-  timerSchedule.startTimer(ch, target == "ON", seconds * 1000UL);
-}
-
-BLYNK_WRITE(V4) { handleTimerCommand(0, param.asStr()); }
-BLYNK_WRITE(V5) { handleTimerCommand(1, param.asStr()); }
-BLYNK_WRITE(V6) { handleTimerCommand(2, param.asStr()); }
-BLYNK_WRITE(V7) { handleTimerCommand(3, param.asStr()); }
-
-// Schedule: V8-V11 = ON minute (0..1439), V12-V15 = OFF minute (0..1439).
-// V16-V19 accepts schedule enable (0/1). Keep these pins as input-only controls;
-// do not publish status back to the same pins because that can overwrite the switch value.
-static void setScheduleEnabled(uint8_t ch, int enabled) {
-  ChannelSchedule schedule = storage.getSchedule(ch);
-  timerSchedule.setSchedule(ch, enabled != 0, schedule.onMinute, schedule.offMinute);
-}
-BLYNK_WRITE(V8)  { ChannelSchedule s=storage.getSchedule(0); timerSchedule.setSchedule(0,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V9)  { ChannelSchedule s=storage.getSchedule(1); timerSchedule.setSchedule(1,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V10) { ChannelSchedule s=storage.getSchedule(2); timerSchedule.setSchedule(2,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V11) { ChannelSchedule s=storage.getSchedule(3); timerSchedule.setSchedule(3,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V12) { ChannelSchedule s=storage.getSchedule(0); timerSchedule.setSchedule(0,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V13) { ChannelSchedule s=storage.getSchedule(1); timerSchedule.setSchedule(1,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V14) { ChannelSchedule s=storage.getSchedule(2); timerSchedule.setSchedule(2,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V15) { ChannelSchedule s=storage.getSchedule(3); timerSchedule.setSchedule(3,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V16) { setScheduleEnabled(0, param.asInt()); }
-BLYNK_WRITE(V17) { setScheduleEnabled(1, param.asInt()); }
-BLYNK_WRITE(V18) { setScheduleEnabled(2, param.asInt()); }
-BLYNK_WRITE(V19) { setScheduleEnabled(3, param.asInt()); }
 // CH1 = V0
 BLYNK_WRITE(V0) {
   relay.setRelay(0, param.asInt() != 0, SRC_BLYNK);
