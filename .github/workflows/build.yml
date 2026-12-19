@@ -1,49 +1,89 @@
-name: Build N2 IOT
+name: Build N2 IOT ESP8266
+
 on:
   push:
     branches: [ main, master ]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
-      - name: Install Arduino CLI
+
+      - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
+
       - name: Configure Arduino CLI
         run: arduino-cli config init
-      - name: Install ESP32 core
+
+      - name: Install ESP8266 core and libraries
         run: |
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32
-      - name: Install Blynk library
-        run: arduino-cli lib install Blynk
+          arduino-cli core update-index --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core install esp8266:esp8266 --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli lib install Blynk
+
       - name: Prepare Arduino sketch folder
-        shell: bash
+        run: |
+          # Arduino CLI requires the sketch folder and main .ino filename to match.
+          mkdir -p build/N2_IOT build/output
+          cp N2_IOT.ino build/N2_IOT/N2_IOT.ino
+          cp -R src build/N2_IOT/src
+
+      - name: Compile NodeMCU 1.0 (ESP-12E)
+        run: |
+          arduino-cli compile \
+            --fqbn esp8266:esp8266:nodemcuv2 \
+            --output-dir build/output \
+            build/N2_IOT
+
+      - name: Package firmware, ELF and build information
         run: |
           set -euo pipefail
-          # Arduino CLI mewajibkan nama folder sketch sama dengan nama file .ino.
-          # Stage source ke folder N2_IOT agar tetap bekerja meski nama repository berbeda.
-          mkdir -p "$RUNNER_TEMP/N2_IOT"
-          if [ -f "N2_IOT/N2_IOT.ino" ]; then
-            cp -R N2_IOT/. "$RUNNER_TEMP/N2_IOT/"
-          elif [ -f "N2_IOT.ino" ]; then
-            cp -R . "$RUNNER_TEMP/N2_IOT/"
-            rm -rf "$RUNNER_TEMP/N2_IOT/.git" "$RUNNER_TEMP/N2_IOT/.github" "$RUNNER_TEMP/N2_IOT/build"
-          else
-            echo "ERROR: N2_IOT.ino tidak ditemukan. Pastikan file sketch ada di root atau folder N2_IOT/."
+          mkdir -p build/package
+
+          BIN_FILE="$(find build/output -maxdepth 1 -type f -name '*.bin' ! -name '*boot*' ! -name '*partitions*' | head -n 1)"
+          ELF_FILE="$(find build/output -maxdepth 1 -type f -name '*.elf' | head -n 1)"
+
+          if [ -z "$BIN_FILE" ]; then
+            echo "ERROR: firmware .bin was not produced." >&2
+            find build/output -maxdepth 1 -type f -print
             exit 1
           fi
-          test -f "$RUNNER_TEMP/N2_IOT/N2_IOT.ino"
-      - name: Compile
-        run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build "$RUNNER_TEMP/N2_IOT"
-      - name: Upload firmware artifact
+          if [ -z "$ELF_FILE" ]; then
+            echo "ERROR: .elf debug file was not produced." >&2
+            find build/output -maxdepth 1 -type f -print
+            exit 1
+          fi
+
+          cp "$BIN_FILE" build/package/N2_IOT.ino.bin
+          cp "$ELF_FILE" build/package/N2_IOT.ino.elf
+
+          {
+            echo "Firmware: N2 IOT"
+            echo "Board: NodeMCU 1.0 (ESP-12E)"
+            echo "FQBN: esp8266:esp8266:nodemcuv2"
+            echo "Platform: ESP8266 Arduino Core"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Workflow run: ${GITHUB_RUN_NUMBER}"
+            echo "Build date (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo ""
+            echo "N2_IOT.ino.bin: firmware image for ESP8266 flashing."
+            echo "N2_IOT.ino.elf: debug symbols/build output for troubleshooting."
+          } > build/package/firmware-info.txt
+
+          (cd build/package && zip -9 "../N2_IOT-ESP8266-NodeMCU-1.0.zip" \
+            N2_IOT.ino.bin N2_IOT.ino.elf firmware-info.txt)
+
+      - name: Upload packaged build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: N2_IOT-firmware
-          path: |
-            build/*.bin
-            build/*.elf
-          if-no-files-found: warn
+          name: N2_IOT-ESP8266-NodeMCU-1.0
+          path: build/N2_IOT-ESP8266-NodeMCU-1.0.zip
+          if-no-files-found: error
+          compression-level: 0
