@@ -9,7 +9,7 @@
 static constexpr uint8_t RELAY_COUNT = 4;
 static constexpr uint8_t RELAY_PINS[RELAY_COUNT] = {23, 22, 21, 19};
 static constexpr uint8_t BUTTON_PINS[RELAY_COUNT] = {32, 33, 25, 26};
-static constexpr uint8_t BLYNK_VPINS[RELAY_COUNT] = {1, 2, 3, 4};
+static constexpr uint8_t BLYNK_VPINS[RELAY_COUNT] = {0, 1, 2, 3};
 static constexpr bool RELAY_ACTIVE_HIGH = true;
 static constexpr uint32_t BUTTON_DEBOUNCE_MS = 50;
 static constexpr char AP_SSID[] = "N2 IOT";
