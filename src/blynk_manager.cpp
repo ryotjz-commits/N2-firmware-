@@ -53,21 +53,6 @@ void BlynkManagerN2::update() {
 
   if (Blynk.connected()) {
     Blynk.run();
-    static uint32_t lastAutomationPublish = 0;
-    if (millis() - lastAutomationPublish >= 5000UL) {
-      lastAutomationPublish = millis();
-      for (uint8_t i = 0; i < 4; ++i) {
-        ChannelSchedule schedule = storage.getSchedule(i);
-        uint32_t remaining = 0;
-        bool timerActive = timerSchedule.getTimerStatus(i, remaining);
-        String status = String(schedule.enabled ? 1 : 0) + "," +
-                        String(timerActive ? 1 : 0) + "," +
-                        String(remaining / 1000UL) + "," +
-                        String(schedule.onMinute) + "," +
-                        String(schedule.offMinute);
-        Blynk.virtualWrite(16 + i, status);
-      }
-    }
     return;
   }
 
@@ -103,18 +88,6 @@ bool BlynkManagerN2::connected() const {
 
 BLYNK_CONNECTED() {
   blynkManager.connectedSync();
-  // Publish persisted automation state after every reconnect.
-  for (uint8_t i = 0; i < 4; ++i) {
-    ChannelSchedule schedule = storage.getSchedule(i);
-    uint32_t remaining = 0;
-    bool timerActive = timerSchedule.getTimerStatus(i, remaining);
-    String status = String(schedule.enabled ? 1 : 0) + "," +
-                    String(timerActive ? 1 : 0) + "," +
-                    String(remaining / 1000UL) + "," +
-                    String(schedule.onMinute) + "," +
-                    String(schedule.offMinute);
-    Blynk.virtualWrite(16 + i, status);
-  }
 }
 
 // Timer command datastream V4-V7 (String): ON,seconds | OFF,seconds | CANCEL
@@ -141,8 +114,8 @@ BLYNK_WRITE(V6) { handleTimerCommand(2, param.asStr()); }
 BLYNK_WRITE(V7) { handleTimerCommand(3, param.asStr()); }
 
 // Schedule: V8-V11 = ON minute (0..1439), V12-V15 = OFF minute (0..1439).
-// V16-V19 accepts enable (0/1) and reports status as CSV:
-// enabled,timerActive,remainingSeconds,onMinute,offMinute
+// V16-V19 accepts schedule enable (0/1). Keep these pins as input-only controls;
+// do not publish status back to the same pins because that can overwrite the switch value.
 static void setScheduleEnabled(uint8_t ch, int enabled) {
   ChannelSchedule schedule = storage.getSchedule(ch);
   timerSchedule.setSchedule(ch, enabled != 0, schedule.onMinute, schedule.offMinute);
