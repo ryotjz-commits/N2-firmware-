@@ -30,7 +30,7 @@ jobs:
 
       - name: Prepare Arduino sketch folder
         run: |
-          # Arduino CLI requires the sketch folder and main .ino filename to match.
+          # Arduino CLI requires the sketch's main .ino filename to match its folder name.
           mkdir -p build/N2_IOT build/output
           cp N2_IOT.ino build/N2_IOT/N2_IOT.ino
           cp -R src build/N2_IOT/src
@@ -42,48 +42,9 @@ jobs:
             --output-dir build/output \
             build/N2_IOT
 
-      - name: Package firmware, ELF and build information
-        run: |
-          set -euo pipefail
-          mkdir -p build/package
-
-          BIN_FILE="$(find build/output -maxdepth 1 -type f -name '*.bin' ! -name '*boot*' ! -name '*partitions*' | head -n 1)"
-          ELF_FILE="$(find build/output -maxdepth 1 -type f -name '*.elf' | head -n 1)"
-
-          if [ -z "$BIN_FILE" ]; then
-            echo "ERROR: firmware .bin was not produced." >&2
-            find build/output -maxdepth 1 -type f -print
-            exit 1
-          fi
-          if [ -z "$ELF_FILE" ]; then
-            echo "ERROR: .elf debug file was not produced." >&2
-            find build/output -maxdepth 1 -type f -print
-            exit 1
-          fi
-
-          cp "$BIN_FILE" build/package/N2_IOT.ino.bin
-          cp "$ELF_FILE" build/package/N2_IOT.ino.elf
-
-          {
-            echo "Firmware: N2 IOT"
-            echo "Board: NodeMCU 1.0 (ESP-12E)"
-            echo "FQBN: esp8266:esp8266:nodemcuv2"
-            echo "Platform: ESP8266 Arduino Core"
-            echo "Commit: ${GITHUB_SHA}"
-            echo "Workflow run: ${GITHUB_RUN_NUMBER}"
-            echo "Build date (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
-            echo ""
-            echo "N2_IOT.ino.bin: firmware image for ESP8266 flashing."
-            echo "N2_IOT.ino.elf: debug symbols/build output for troubleshooting."
-          } > build/package/firmware-info.txt
-
-          (cd build/package && zip -9 "../N2_IOT-ESP8266-NodeMCU-1.0.zip" \
-            N2_IOT.ino.bin N2_IOT.ino.elf firmware-info.txt)
-
-      - name: Upload packaged build artifact
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: N2_IOT-ESP8266-NodeMCU-1.0
-          path: build/N2_IOT-ESP8266-NodeMCU-1.0.zip
+          path: build/output/*.bin
           if-no-files-found: error
-          compression-level: 0
