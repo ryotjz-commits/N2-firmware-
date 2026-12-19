@@ -30,7 +30,7 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 ## Akses dan konfigurasi
 - AP selalu aktif: SSID `N2 IOT`, password `12345678`, dashboard `http://192.168.4.1`.
 - Isi SSID/password WiFi dan kredensial Blynk di dashboard. Tekan Simpan & Restart setelah konfigurasi.
-- Blynk Virtual Pin V0–V3 masing-masing CH1–CH4.
+- Blynk Virtual Pin V1–V4 masing-masing CH1–CH4.
 - Template ID/Name disimpan dinamis di NVS sebagai metadata. Koneksi runtime memakai Auth Token melalui `Blynk.config(token)`; Template ID/Name tidak dapat dijadikan pengganti token pada koneksi runtime standar Blynk.
 
 ## Catatan teknis penting
@@ -57,7 +57,7 @@ same Blynk template/device:
 | V4-V7 | App -> ESP32 | String | Timer command per channel: `ON,seconds`, `OFF,seconds`, or `CANCEL` |
 | V8-V11 | App -> ESP32 | Integer | Schedule ON minute-of-day (0..1439) per channel |
 | V12-V15 | App -> ESP32 | Integer | Schedule OFF minute-of-day (0..1439) per channel |
-| V16-V19 | App -> ESP32 | Integer | Schedule enable per channel: `0` disable, `1` enable |
+| V16-V19 | App -> ESP32; ESP32 -> App | String | Write `0`/`1` to disable/enable schedule; ESP32 publishes CSV status `enabled,timerActive,remainingSeconds,onMinute,offMinute` |
 
 Time values use WIB (UTC+7) through the existing NTP configuration. Schedule
 execution is performed by the ESP32, so it does not depend on the Android app
