@@ -3,13 +3,29 @@
 #include "relay.h"
 #include <time.h>
 TimerSchedule timerSchedule;
-void TimerSchedule::begin(){ for(uint8_t i=0;i<4;i++){ ChannelTimer t=storage.getTimer(i); if(t.active){t.startedAt=millis();timerStart[i]=millis();storage.setTimer(i,t);} } }
-void TimerSchedule::startTimer(uint8_t ch,bool target,uint32_t durationMs){ if(ch>=4)return; ChannelTimer t; t.active=true;t.target=target;t.remainingMs=durationMs;t.startedAt=millis();timerStart[ch]=millis();storage.setTimer(ch,t); }
+void TimerSchedule::begin(){
+ const uint32_t now=millis();
+ for(uint8_t i=0;i<4;i++){
+  ChannelTimer t=storage.getTimer(i);
+  if(t.active && t.remainingMs>0 && t.remainingMs<=604800000UL){
+   // Resume from the last minute checkpoint; power-loss extension is bounded to about 60 seconds.
+   timerStart[i]=now;
+   lastPersistAt[i]=now;
+  }else if(t.active){
+   ChannelTimer empty; storage.setTimer(i,empty); timerStart[i]=0; lastPersistAt[i]=0;
+  }
+ }
+}
+void TimerSchedule::startTimer(uint8_t ch,bool target,uint32_t durationMs){
+ if(ch>=4 || durationMs==0 || durationMs>604800000UL)return;
+ ChannelTimer t; t.active=true;t.target=target;t.remainingMs=durationMs;t.startedAt=millis();
+ timerStart[ch]=millis();lastPersistAt[ch]=timerStart[ch];storage.setTimer(ch,t);
+}
 void TimerSchedule::cancelTimer(uint8_t ch){
  if(ch>=4)return;
  ChannelTimer t;
  storage.setTimer(ch,t);
- timerStart[ch]=0;
+ timerStart[ch]=0;lastPersistAt[ch]=0;
 }
 
 bool TimerSchedule::getTimerStatus(uint8_t ch,uint32_t &remainingMs){
@@ -63,9 +79,19 @@ void TimerSchedule::update(){
  // Timer tetap diproses independen dari jadwal harian.
  for(uint8_t i=0;i<4;i++){
   ChannelTimer t=storage.getTimer(i);
-  if(t.active && (uint32_t)(now-timerStart[i])>=t.remainingMs){
-   relay.setRelay(i,t.target,SRC_TIMER);
-   cancelTimer(i);
+  if(t.active){
+   const uint32_t elapsed=(uint32_t)(now-timerStart[i]);
+   if(elapsed>=t.remainingMs){
+    relay.setRelay(i,t.target,SRC_TIMER);
+    cancelTimer(i);
+   }else if((uint32_t)(now-lastPersistAt[i])>=60000UL){
+    // Persist remaining time once per minute instead of writing NVS on every loop.
+    t.remainingMs-=elapsed;
+    t.startedAt=now;
+    storage.setTimer(i,t);
+    timerStart[i]=now;
+    lastPersistAt[i]=now;
+   }
   }
  }
 

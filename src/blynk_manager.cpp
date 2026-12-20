@@ -44,11 +44,13 @@ void BlynkManagerN2::update() {
         ChannelSchedule schedule = storage.getSchedule(i);
         uint32_t remaining = 0;
         bool timerActive = timerSchedule.getTimerStatus(i, remaining);
+        ChannelTimer timer = storage.getTimer(i);
         String status = String(schedule.enabled ? 1 : 0) + "," +
                         String(timerActive ? 1 : 0) + "," +
-                        String(remaining / 1000UL) + "," +
+                        String((remaining + 999UL) / 1000UL) + "," +
+                        String(timer.target ? 1 : 0) + "," +
                         String(schedule.onMinute) + "," + String(schedule.offMinute);
-        Blynk.virtualWrite(16 + i, status);
+        Blynk.virtualWrite(20 + i, status);
       }
     }
     return;
@@ -136,16 +138,18 @@ BLYNK_CONNECTED() {
     ChannelSchedule schedule = storage.getSchedule(i);
     uint32_t remaining = 0;
     bool timerActive = timerSchedule.getTimerStatus(i, remaining);
+    ChannelTimer timer = storage.getTimer(i);
     String status = String(schedule.enabled ? 1 : 0) + "," +
                     String(timerActive ? 1 : 0) + "," +
-                    String(remaining / 1000UL) + "," +
+                    String((remaining + 999UL) / 1000UL) + "," +
+                    String(timer.target ? 1 : 0) + "," +
                     String(schedule.onMinute) + "," +
                     String(schedule.offMinute);
-    Blynk.virtualWrite(16 + i, status);
+    Blynk.virtualWrite(20 + i, status);
   }
 }
 
-// Timer command datastream V4-V7 (String): ON,seconds | OFF,seconds | CANCEL
+// Timer command datastream V4-V7 (String): ON,minutes | OFF,minutes | CANCEL
 static void handleTimerCommand(uint8_t ch, const String& raw) {
   String command = raw;
   command.trim();
@@ -157,10 +161,10 @@ static void handleTimerCommand(uint8_t ch, const String& raw) {
   int comma = command.indexOf(',');
   if (comma <= 0) return;
   String target = command.substring(0, comma);
-  uint32_t seconds = (uint32_t)command.substring(comma + 1).toInt();
-  if (seconds == 0 || seconds > 604800UL) return; // maximum seven days
+  const long minutes = command.substring(comma + 1).toInt();
+  if (minutes < 1 || minutes > 10080) return; // 1 minute through 7 days
   if (target != "ON" && target != "OFF") return;
-  timerSchedule.startTimer(ch, target == "ON", seconds * 1000UL);
+  timerSchedule.startTimer(ch, target == "ON", (uint32_t)minutes * 60000UL);
 }
 
 BLYNK_WRITE(V4) { handleTimerCommand(0, param.asStr()); }
@@ -169,8 +173,8 @@ BLYNK_WRITE(V6) { handleTimerCommand(2, param.asStr()); }
 BLYNK_WRITE(V7) { handleTimerCommand(3, param.asStr()); }
 
 // Schedule: V8-V11 = ON minute (0..1439), V12-V15 = OFF minute (0..1439).
-// V16-V19 accepts enable (0/1) and reports status as CSV:
-// enabled,timerActive,remainingSeconds,onMinute,offMinute
+// V16-V19 accepts schedule enable (0/1). V20-V23 report CSV status:
+// scheduleEnabled,timerActive,remainingSeconds,timerTarget(1=ON),onMinute,offMinute
 static void setScheduleEnabled(uint8_t ch, int enabled) {
   ChannelSchedule schedule = storage.getSchedule(ch);
   timerSchedule.setSchedule(ch, enabled != 0, schedule.onMinute, schedule.offMinute);
