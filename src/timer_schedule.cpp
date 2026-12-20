@@ -71,7 +71,7 @@ void TimerSchedule::update(){
 
  // Jadwal membutuhkan waktu lokal yang valid dari NTP.
  struct tm ti;
- if(!getLocalTime(&ti,100))return;
+ if(!getLocalTime(&ti,0))return;
  const int minuteOfDay=ti.tm_hour*60+ti.tm_min;
  const int minuteKey=ti.tm_yday*1440+minuteOfDay;
  if(minuteKey==lastMinute)return;

@@ -10,51 +10,35 @@
 
 BlynkManagerN2 blynkManager;
 
-// Terapkan token terbaru dari dashboard. Template ID dan Name berasal dari config.h.
-void BlynkManagerN2::applyToken(const String& rawToken) {
-  String token = rawToken;
-  token.trim();
-  if (token == activeToken) return;
-
-  if (Blynk.connected()) {
-    Blynk.disconnect();
-  }
-
-  activeToken = token;
-  configured = false;
-  if (activeToken.length() == 0) {
-    Serial.println("[BLYNK] Auth Token kosong; koneksi dinonaktifkan.");
-    return;
-  }
-
-  Blynk.config(activeToken.c_str());
-  configured = true;
-  lastTry = 0;
-  Serial.println("[BLYNK] Auth Token diperbarui dari dashboard.");
+// Token hanya dibaca saat tombol Hubungkan ditekan, bukan setiap putaran loop.
+void BlynkManagerN2::begin() {
+  state = "siap_tidak_terhubung";
 }
 
-void BlynkManagerN2::begin() {
-  Serial.print("[BLYNK] Template ID: ");
-  Serial.println(BLYNK_TEMPLATE_ID);
-  Serial.print("[BLYNK] Template Name: ");
-  Serial.println(BLYNK_TEMPLATE_NAME);
-  applyToken(storage.getString("blynk_token"));
+void BlynkManagerN2::connectSaved() {
+  String token = storage.getString("blynk_token");
+  token.trim();
+  if (!token.length()) { state = "token_kosong"; return; }
+  if (Blynk.connected()) Blynk.disconnect();
+  activeToken = token;
+  Blynk.config(activeToken.c_str());
+  configured = true;
+  everAuthenticated = false; // Token baru harus membuktikan login manual terlebih dahulu
+  nextRecoveryAttemptAt = 0;
+  connectRequested = true;
+  attemptDone = false;
+  wasConnected = false;
+  state = "menunggu_wifi";
 }
 
 void BlynkManagerN2::update() {
-  // Periksa perubahan token setiap loop, sehingga token baru tidak memerlukan upload firmware.
-  String savedToken = storage.getString("blynk_token");
-  savedToken.trim();
-  if (savedToken != activeToken) {
-    applyToken(savedToken);
-  }
-
-  if (!configured || !wifiManager.connected()) return;
-
   if (Blynk.connected()) {
     Blynk.run();
+    state = "terhubung";
+    wasConnected = true;
+    everAuthenticated = true; // Token terbukti valid karena pernah berhasil online
     static uint32_t lastAutomationPublish = 0;
-    if (millis() - lastAutomationPublish >= 5000UL) {
+    if ((uint32_t)(millis() - lastAutomationPublish) >= 10000UL) {
       lastAutomationPublish = millis();
       for (uint8_t i = 0; i < 4; ++i) {
         ChannelSchedule schedule = storage.getSchedule(i);
@@ -63,25 +47,69 @@ void BlynkManagerN2::update() {
         String status = String(schedule.enabled ? 1 : 0) + "," +
                         String(timerActive ? 1 : 0) + "," +
                         String(remaining / 1000UL) + "," +
-                        String(schedule.onMinute) + "," +
-                        String(schedule.offMinute);
+                        String(schedule.onMinute) + "," + String(schedule.offMinute);
         Blynk.virtualWrite(16 + i, status);
       }
     }
     return;
   }
 
-  if (lastTry == 0 || millis() - lastTry >= BLYNK_RETRY_MS) {
-    lastTry = millis();
-    Serial.println("[BLYNK] Menghubungkan ke blynk.cloud:80 ...");
-    // Beri waktu koneksi yang cukup untuk DNS dan autentikasi.
-    bool ok = Blynk.connect(5000);
-    if (ok) {
-      Serial.println("[BLYNK] Terhubung.");
-    } else {
-      Serial.println("[BLYNK] Koneksi gagal; akan mencoba kembali.");
-    }
+  if (wasConnected) {
+    wasConnected = false;
+    // Koneksi pernah berhasil: tunggu WiFi router pulih, lalu auto-reconnect Blynk.
+    nextRecoveryAttemptAt = millis() + 3000UL;
+    state = wifiManager.connected() ? "blynk_terputus_menunggu_reconnect" : "menunggu_router_pulih";
   }
+
+  if (!configured) return;
+
+  // Percobaan manual: hanya satu kali. Gagal autentikasi tidak pernah diulang otomatis.
+  if (connectRequested && !attemptDone) {
+    if (!wifiManager.connected()) {
+      state = "menunggu_wifi";
+      return;
+    }
+    attemptDone = true;
+    connectRequested = false;
+    state = "menghubungkan";
+    bool ok = Blynk.connect(1500);
+    if (ok) {
+      everAuthenticated = true;
+      state = "terhubung";
+    } else {
+      Blynk.disconnect();
+      state = "gagal_periksa_token_atau_server";
+      // everAuthenticated tetap false jika token belum pernah terbukti valid.
+    }
+    return;
+  }
+
+  // Pemulihan otomatis hanya untuk token yang sebelumnya sudah berhasil login.
+  // Satu percobaan singkat setiap 15 detik; tidak aktif untuk token salah.
+  if (everAuthenticated && wifiManager.connected() &&
+      (int32_t)(millis() - nextRecoveryAttemptAt) >= 0) {
+    nextRecoveryAttemptAt = millis() + 15000UL;
+    state = "mencoba_reconnect_blynk";
+    if (Blynk.connect(1200)) {
+      state = "terhubung";
+      wasConnected = true;
+    } else {
+      Blynk.disconnect();
+      state = "reconnect_blynk_tertunda";
+    }
+    return;
+  }
+
+  if (everAuthenticated && !wifiManager.connected()) {
+    state = "menunggu_router_pulih";
+  }
+}
+
+String BlynkManagerN2::statusJson() const {
+  String j = "{\"state\":\"" + state + "\",\"connected\":";
+  j += Blynk.connected() ? "true" : "false";
+  j += "}";
+  return j;
 }
 
 void BlynkManagerN2::syncRelay(uint8_t ch, bool state) {
