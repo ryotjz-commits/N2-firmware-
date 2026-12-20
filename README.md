@@ -46,3 +46,25 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - Dashboard menampilkan waktu ON/OFF, apakah channel sedang berada dalam periode ON, status output relay, dan perkiraan menit menuju pergantian berikutnya.
 - Jadwal mendukung rentang melewati tengah malam (contoh 22:00 sampai 06:00).
 - Waktu mengikuti konfigurasi WIB (UTC+7) dan memerlukan sinkronisasi NTP.
+
+
+## Stabilitas koneksi (revisi)
+
+- Menyimpan SSID/password Wi-Fi tidak memulai koneksi. Tekan **Hubungkan** secara terpisah untuk satu percobaan koneksi.
+- Menyimpan Auth Token Blynk tidak memulai login. Tekan **Hubungkan Blynk** untuk satu percobaan login.
+- Koneksi Wi-Fi memiliki batas waktu 20 detik. Jika gagal, percobaan dihentikan dan AP lokal tetap aktif. Tidak ada retry otomatis dengan kredensial yang salah.
+- Koneksi Blynk menggunakan satu percobaan singkat (maksimum sekitar 1,5 detik) per klik. Jika token salah, tidak ada loop retry otomatis.
+- Scan Wi-Fi dijalankan asynchronous agar tidak menahan loop utama selama pemindaian.
+- Pemeriksaan waktu jadwal menggunakan timeout 0 ms agar loop utama tidak tertahan menunggu NTP.
+- Perubahan relay yang tidak mengubah status tidak menulis ulang NVS, mengurangi penulisan flash yang tidak perlu.
+- Saat boot, level output dipersiapkan sebelum pin diubah menjadi OUTPUT untuk mengurangi risiko glitch.
+
+Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tombol Hubungkan yang sesuai. Jika koneksi gagal, dashboard lokal tetap tersedia di **192.168.4.1** melalui AP **N2 IOT**.
+
+
+### Kebijakan reconnect setelah revisi stabilitas
+- WiFi salah pada percobaan pertama: tidak ada retry otomatis. AP lokal tetap aktif.
+- Setelah WiFi pernah berhasil terhubung, putus router memicu pemulihan otomatis dengan jeda 15 detik per percobaan.
+- Token Blynk salah pada login manual pertama: tidak ada retry otomatis.
+- Jika token pernah berhasil login, lalu WiFi/router terputus, Blynk menunggu WiFi pulih dan mencoba reconnect singkat setiap 15 detik.
+- Mengganti token melalui dashboard menghapus status token tervalidasi; token baru harus dihubungkan manual sekali.
