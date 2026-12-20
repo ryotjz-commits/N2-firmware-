@@ -13,7 +13,7 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - `src/button.*` — tombol debounce.
 - `src/wifi_manager.*` — AP + STA dan scan WiFi.
 - `src/web_dashboard.*` — web UI dan API.
-- `src/blynk_manager.*` — koneksi Blynk dan V1–V4.
+- `src/blynk_manager.*` — koneksi Blynk dan V0–V3.
 - `src/timer_schedule.*` — timer dan jadwal.
 
 ## Library
@@ -30,14 +30,14 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 ## Akses dan konfigurasi
 - AP selalu aktif: SSID `N2 IOT`, password `12345678`, dashboard `http://192.168.4.1`.
 - Isi SSID/password WiFi dan kredensial Blynk di dashboard. Tekan Simpan & Restart setelah konfigurasi.
-- Blynk Virtual Pin V1–V4 masing-masing CH1–CH4.
+- Blynk Virtual Pin V0–V3 masing-masing CH1–CH4.
 - Template ID/Name disimpan dinamis di NVS sebagai metadata. Koneksi runtime memakai Auth Token melalui `Blynk.config(token)`; Template ID/Name tidak dapat dijadikan pengganti token pada koneksi runtime standar Blynk.
 
 ## Catatan teknis penting
 - Relay ACTIVE HIGH: HIGH=ON, LOW=OFF. Status disimpan setiap ada perubahan dan dipulihkan sebelum jaringan dimulai.
 - Tombol memakai INPUT_PULLUP, aktif LOW, debounce 50 ms.
 - NTP memakai WIB (UTC+7). Jadwal harian baru berjalan setelah waktu berhasil tersinkron.
-- Pemulihan timer setelah reboot memakai sisa durasi yang tersimpan saat timer dibuat; karena jam monotonic millis() di-reset saat boot, firmware memulai ulang hitung mundur penuh dari boot. Untuk timer yang harus akurat melewati restart/padam, diperlukan RTC atau timestamp epoch NTP.
+- Pemulihan timer setelah reboot memakai checkpoint sisa durasi yang disimpan setiap 60 detik; karena jam monotonic millis() di-reset saat boot, tambahan waktu setelah listrik padam dibatasi sekitar satu menit. Untuk timer yang harus akurat melewati restart/padam, diperlukan RTC atau timestamp epoch NTP.
 - WebServer bawaan ESP32 bersifat polling di loop; operasi scan WiFi dapat memerlukan beberapa detik. Hindari menjalankan scan berulang.
 - Untuk beban induktif/mains, gunakan isolasi, sekering, enclosure, dan wiring sesuai standar keselamatan.
 
@@ -68,3 +68,23 @@ Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tomb
 - Token Blynk salah pada login manual pertama: tidak ada retry otomatis.
 - Jika token pernah berhasil login, lalu WiFi/router terputus, Blynk menunggu WiFi pulih dan mencoba reconnect singkat setiap 15 detik.
 - Mengganti token melalui dashboard menghapus status token tervalidasi; token baru harus dihubungkan manual sekali.
+
+
+## Kontrak timer Blynk dan dashboard (revisi)
+- Timer selalu dikirim dalam satuan menit pada Android, dashboard lokal, dan Blynk: `ON,minutes` atau `OFF,minutes` pada V4–V7.
+- Rentang valid adalah 1–10080 menit (maksimal 7 hari). Firmware mengonversi menit menjadi milidetik secara internal.
+- V16–V19 menerima enable jadwal (`0`/`1`). V20–V23 mengembalikan CSV `scheduleEnabled,timerActive,remainingSeconds,timerTarget,onMinute,offMinute` dan harus bertipe String/Text. Pisahkan datastream status dari datastream perintah agar tidak terjadi konflik.
+
+- Timer aktif menyimpan checkpoint sisa waktu ke NVS setiap 60 detik, bukan setiap loop, untuk membatasi penulisan flash sambil mempertahankan pemulihan setelah restart.
+
+### Pemetaan Blynk untuk APK N2 IOT
+| Virtual Pin | Fungsi | Tipe datastream |
+|---|---|---|
+| V0–V3 | Status/perintah relay CH1–CH4 | Integer (0/1) |
+| V4–V7 | Perintah timer `ON,menit`, `OFF,menit`, atau `CANCEL` | String |
+| V8–V11 | Waktu ON CH1–CH4 (menit sejak 00:00) | Integer |
+| V12–V15 | Waktu OFF CH1–CH4 (menit sejak 00:00) | Integer |
+| V16–V19 | Enable jadwal CH1–CH4 (0/1) | Integer |
+| V20–V23 | Status otomatisasi CSV (6 field) | String |
+
+Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah output status saja dan tidak boleh dipakai sebagai input perintah.
