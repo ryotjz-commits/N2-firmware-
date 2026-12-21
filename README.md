@@ -116,3 +116,10 @@ Catatan keamanan dan batasan yang masih perlu diketahui:
 - Pengiriman kredensial di body mengurangi kebocoran melalui URL/log URL, tetapi dashboard masih memakai HTTP tanpa TLS. Ini bukan enkripsi end-to-end.
 - Timer tetap memakai checkpoint NVS berkala 60 detik; setelah listrik padam, sisa timer dapat bertambah hingga kira-kira satu interval checkpoint. Tidak ada RTC/backup clock yang dipakai untuk menghitung waktu mati secara presisi.
 - Build dan pengujian perangkat keras tetap harus dijalankan pada ESP32 DevKit V1 serta akun/server Blynk yang digunakan.
+
+
+## Koreksi Stability Hardened (boot reconnect & timer channel)
+
+- Saat boot, ESP32 tetap menyalakan SoftAP lokal lalu membaca SSID/password tersimpan dan memulai koneksi STA otomatis. Jika router belum tersedia, percobaan diulang dengan backoff hingga maksimal 60 detik.
+- Saat boot, token Blynk tersimpan dimuat kembali dan dikonfigurasi. Setelah Wi-Fi tersambung, perangkat mencoba login Blynk otomatis dan mengulang dengan backoff jika server/token belum dapat dijangkau.
+- Pemilih channel pada tab Timer mempertahankan pilihan pengguna selama dashboard melakukan refresh status berkala; pilihan CH2–CH4 tidak lagi kembali ke CH1.
