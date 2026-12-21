@@ -53,7 +53,7 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - Menyimpan SSID/password Wi-Fi tidak memulai koneksi. Tekan **Hubungkan** secara terpisah untuk satu percobaan koneksi.
 - Menyimpan Auth Token Blynk tidak memulai login. Tekan **Hubungkan Blynk** untuk satu percobaan login.
 - Koneksi Wi-Fi memiliki batas waktu 20 detik. Jika gagal, percobaan dihentikan dan AP lokal tetap aktif. Tidak ada retry otomatis dengan kredensial yang salah.
-- Koneksi Blynk menggunakan satu percobaan singkat (maksimum sekitar 1,5 detik) per klik. Jika token salah, tidak ada loop retry otomatis.
+- Koneksi Blynk menggunakan satu percobaan terbatas (timeout 800 ms) per klik. Jika token salah, tidak ada loop retry otomatis.
 - Scan Wi-Fi dijalankan asynchronous agar tidak menahan loop utama selama pemindaian.
 - Pemeriksaan waktu jadwal menggunakan timeout 0 ms agar loop utama tidak tertahan menunggu NTP.
 - Perubahan relay yang tidak mengubah status tidak menulis ulang NVS, mengurangi penulisan flash yang tidak perlu.
@@ -64,9 +64,9 @@ Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tomb
 
 ### Kebijakan reconnect setelah revisi stabilitas
 - WiFi salah pada percobaan pertama: tidak ada retry otomatis. AP lokal tetap aktif.
-- Setelah WiFi pernah berhasil terhubung, putus router memicu pemulihan otomatis dengan jeda 15 detik per percobaan.
+- Setelah WiFi pernah berhasil terhubung, putus router memicu pemulihan otomatis dengan jeda bertahap 3, 6, 12, 30, lalu maksimum 60 detik.
 - Token Blynk salah pada login manual pertama: tidak ada retry otomatis.
-- Jika token pernah berhasil login, lalu WiFi/router terputus, Blynk menunggu WiFi pulih dan mencoba reconnect singkat setiap 15 detik.
+- Jika token pernah berhasil login, lalu WiFi/router terputus, Blynk menunggu WiFi pulih dan mencoba reconnect dengan timeout 500 ms serta jeda bertahap 3, 6, 12, 30, lalu maksimum 60 detik.
 - Mengganti token melalui dashboard menghapus status token tervalidasi; token baru harus dihubungkan manual sekali.
 
 
@@ -88,3 +88,13 @@ Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tomb
 | V20–V23 | Status otomatisasi CSV (6 field) | String |
 
 Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah output status saja dan tidak boleh dipakai sebagai input perintah.
+
+
+## Penyempurnaan koneksi Wi-Fi dan Blynk
+- Permintaan koneksi Wi-Fi ganda ditolak saat percobaan atau scan sedang berlangsung.
+- Status `WL_CONNECT_FAILED` tidak langsung memutus percobaan; koneksi diberi waktu sampai batas 20 detik agar kegagalan sementara tidak salah dikategorikan.
+- Reconnect Wi-Fi setelah router pernah berhasil tersambung menggunakan backoff 3/6/12/30/60 detik. Kredensial yang gagal pada koneksi manual pertama tetap tidak dicoba otomatis.
+- Scan Wi-Fi tetap asynchronous dan ditolak saat STA sedang terhubung atau sedang mencoba koneksi, untuk menghindari gangguan radio pada koneksi router/Blynk.
+- Percobaan Blynk manual dibatasi 800 ms; reconnect otomatis dibatasi 500 ms dan memakai backoff 3/6/12/30/60 detik. Token yang belum pernah tervalidasi tidak mendapat retry otomatis.
+- API mengembalikan HTTP 409 jika permintaan koneksi ditolak karena proses lain sedang berjalan.
+- AP lokal, relay, timer, dan jadwal tetap menjadi jalur lokal yang tidak bergantung pada keberhasilan Blynk.
