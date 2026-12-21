@@ -10,7 +10,15 @@ void WiFiManagerN2::begin() {
   WiFi.softAPConfig(IPAddress(192,168,4,1), IPAddress(192,168,4,1), IPAddress(255,255,255,0));
   WiFi.softAP(AP_SSID, AP_PASSWORD);   // AP tetap hidup apa pun hasil STA
   state = "siap_tidak_terhubung";
-  // Tidak memanggil WiFi.begin() di boot. Pengguna harus menekan Hubungkan.
+  // Pulihkan kredensial tersimpan setelah AP lokal siap.
+  // AP tetap aktif selama STA mencoba tersambung.
+  String savedSsid = storage.getString("wifi_ssid");
+  if (savedSsid.length()) {
+    Serial.println("[WIFI] Kredensial tersimpan ditemukan; memulai koneksi otomatis saat boot.");
+    connectSaved();
+  } else {
+    state = "ssid_kosong";
+  }
 }
 
 uint32_t WiFiManagerN2::reconnectDelay() const {
@@ -35,6 +43,7 @@ bool WiFiManagerN2::connectSaved() {
   // Klik Hubungkan adalah percobaan manual baru; kegagalan kredensialnya
   // tidak boleh mewarisi hak auto-reconnect dari koneksi lama.
   everConnected = false;
+  retrySavedCredentials = true;
   reconnectAttemptCount = 0;
   nextReconnectAt = 0;
   attemptActive = true;
@@ -63,8 +72,8 @@ void WiFiManagerN2::update() {
   if (attemptActive && (uint32_t)(millis() - connectStartedAt) >= 20000UL) {
     attemptActive = false;
     WiFi.disconnect(false, false); // AP tetap aktif.
-    if (everConnected) {
-      state = "router_terputus_mencoba_kembali";
+    if (retrySavedCredentials) {
+      state = everConnected ? "router_terputus_mencoba_kembali" : "kredensial_tersimpan_mencoba_kembali";
       nextReconnectAt = millis() + reconnectDelay();
       if (reconnectAttemptCount < 4) ++reconnectAttemptCount;
     } else {
@@ -81,7 +90,7 @@ void WiFiManagerN2::update() {
 
   // Auto-reconnect hanya untuk jaringan yang pernah berhasil terhubung.
   // Password salah pada koneksi pertama tidak akan memicu retry otomatis.
-  if (everConnected && !attemptActive && !scanActive &&
+  if (retrySavedCredentials && !attemptActive && !scanActive &&
       (int32_t)(millis() - nextReconnectAt) >= 0) {
     String ssid = storage.getString("wifi_ssid");
     String pass = storage.getString("wifi_pass");

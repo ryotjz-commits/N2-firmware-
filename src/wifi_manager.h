@@ -15,6 +15,7 @@ private:
   bool attemptActive = false;
   bool scanActive = false;
   bool everConnected = false;
+  bool retrySavedCredentials = false;
   uint32_t nextReconnectAt = 0;
   uint8_t reconnectAttemptCount = 0;
   uint32_t reconnectDelay() const;

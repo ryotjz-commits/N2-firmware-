@@ -12,7 +12,20 @@ BlynkManagerN2 blynkManager;
 
 // Token hanya dibaca saat tombol Hubungkan ditekan, bukan setiap putaran loop.
 void BlynkManagerN2::begin() {
-  state = "siap_tidak_terhubung";
+  // Pulihkan token dari Preferences saat boot. Token tersimpan dianggap pernah
+  // dikonfigurasi sehingga Blynk akan mencoba login otomatis setelah Wi-Fi siap.
+  activeToken = storage.getString("blynk_token");
+  activeToken.trim();
+  if (activeToken.length()) {
+    Blynk.config(activeToken.c_str());
+    configured = true;
+    everAuthenticated = true; // Aktifkan retry boot; token tetap diverifikasi server.
+    nextRecoveryAttemptAt = 0;
+    state = "menunggu_wifi_boot";
+    Serial.println("[BLYNK] Token tersimpan ditemukan; koneksi otomatis menunggu Wi-Fi.");
+  } else {
+    state = "token_kosong";
+  }
 }
 
 uint32_t BlynkManagerN2::recoveryDelay() const {
