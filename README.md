@@ -98,3 +98,8 @@ Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah outpu
 - Percobaan Blynk manual dibatasi 800 ms; reconnect otomatis dibatasi 500 ms dan memakai backoff 3/6/12/30/60 detik. Token yang belum pernah tervalidasi tidak mendapat retry otomatis.
 - API mengembalikan HTTP 409 jika permintaan koneksi ditolak karena proses lain sedang berjalan.
 - AP lokal, relay, timer, dan jadwal tetap menjadi jalur lokal yang tidak bergantung pada keberhasilan Blynk.
+
+### Perbaikan stabilitas tambahan
+- Permintaan **Hubungkan Blynk** yang menunggu Wi-Fi sekarang dibatalkan otomatis setelah 120 detik. Status berubah menjadi `timeout_menunggu_wifi`; pengguna dapat menekan Hubungkan Blynk lagi setelah router tersedia. Ini mencegah permintaan manual menggantung tanpa batas.
+- Prioritas otomatisasi per channel: **timer mengungguli jadwal harian**. Selama timer aktif, jadwal tidak dapat menimpa relay. Setelah timer selesai atau dibatalkan, jadwal aktif dihitung kembali dan dapat mengambil alih sesuai waktu saat itu.
+- Ketika jadwal dinonaktifkan, jadwal berhenti mengendalikan relay dan tidak memaksa relay ke OFF.
