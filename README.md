@@ -103,3 +103,16 @@ Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah outpu
 - Permintaan **Hubungkan Blynk** yang menunggu Wi-Fi sekarang dibatalkan otomatis setelah 120 detik. Status berubah menjadi `timeout_menunggu_wifi`; pengguna dapat menekan Hubungkan Blynk lagi setelah router tersedia. Ini mencegah permintaan manual menggantung tanpa batas.
 - Prioritas otomatisasi per channel: **timer mengungguli jadwal harian**. Selama timer aktif, jadwal tidak dapat menimpa relay. Setelah timer selesai atau dibatalkan, jadwal aktif dihitung kembali dan dapat mengambil alih sesuai waktu saat itu.
 - Ketika jadwal dinonaktifkan, jadwal berhenti mengendalikan relay dan tidak memaksa relay ke OFF.
+
+## Stability hardening update (21 Dec 2026)
+
+Perubahan pada paket ini:
+- Kredensial Wi-Fi dan Blynk dikirim melalui request body `application/x-www-form-urlencoded`, bukan query string URL. Form password Wi-Fi juga dikosongkan setelah penyimpanan berhasil.
+- Auto-reconnect Wi-Fi kini ditahan selama pemindaian jaringan asinkron berlangsung agar operasi radio tidak bertumpuk.
+- Alur AP lokal, relay, timer, jadwal, dan datastream Blynk tidak diubah.
+
+Catatan keamanan dan batasan yang masih perlu diketahui:
+- Dashboard HTTP lokal masih belum memiliki autentikasi aplikasi. Lindungi akses fisik/jaringan AP dan jangan menghubungkan perangkat ke jaringan yang tidak dipercaya. Penambahan login perlu dirancang terpisah agar tidak memutus kompatibilitas dashboard dan klien Android yang sudah berjalan.
+- Pengiriman kredensial di body mengurangi kebocoran melalui URL/log URL, tetapi dashboard masih memakai HTTP tanpa TLS. Ini bukan enkripsi end-to-end.
+- Timer tetap memakai checkpoint NVS berkala 60 detik; setelah listrik padam, sisa timer dapat bertambah hingga kira-kira satu interval checkpoint. Tidak ada RTC/backup clock yang dipakai untuk menghitung waktu mati secara presisi.
+- Build dan pengujian perangkat keras tetap harus dijalankan pada ESP32 DevKit V1 serta akun/server Blynk yang digunakan.
