@@ -81,7 +81,7 @@ void WiFiManagerN2::update() {
 
   // Auto-reconnect hanya untuk jaringan yang pernah berhasil terhubung.
   // Password salah pada koneksi pertama tidak akan memicu retry otomatis.
-  if (everConnected && !attemptActive &&
+  if (everConnected && !attemptActive && !scanActive &&
       (int32_t)(millis() - nextReconnectAt) >= 0) {
     String ssid = storage.getString("wifi_ssid");
     String pass = storage.getString("wifi_pass");
