@@ -4,7 +4,7 @@ class BlynkManagerN2 {
 public:
   void begin();
   void update();
-  void connectSaved();                 // Satu percobaan per klik Hubungkan
+  bool connectSaved();                // true jika permintaan diterima
   String statusJson() const;
   void syncRelay(uint8_t ch, bool state);
   void connectedSync();
@@ -16,6 +16,8 @@ private:
   bool configured = false;
   bool everAuthenticated = false;
   uint32_t nextRecoveryAttemptAt = 0;
+  uint8_t recoveryAttemptCount = 0;
+  uint32_t recoveryDelay() const;
   String activeToken;
   String state = "belum_dihubungkan";
 };

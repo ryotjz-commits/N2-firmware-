@@ -8,7 +8,7 @@ public:
   void update();
   bool connected() const;
   String scanJson();
-  void connectSaved();                 // Hanya dipanggil dari tombol Hubungkan
+  bool connectSaved();                // true jika percobaan baru dimulai
   String statusJson() const;
 private:
   uint32_t connectStartedAt = 0;
@@ -16,6 +16,8 @@ private:
   bool scanActive = false;
   bool everConnected = false;
   uint32_t nextReconnectAt = 0;
+  uint8_t reconnectAttemptCount = 0;
+  uint32_t reconnectDelay() const;
   String state = "belum_dihubungkan";
 };
 extern WiFiManagerN2 wifiManager;

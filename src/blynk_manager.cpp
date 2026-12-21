@@ -15,20 +15,30 @@ void BlynkManagerN2::begin() {
   state = "siap_tidak_terhubung";
 }
 
-void BlynkManagerN2::connectSaved() {
+uint32_t BlynkManagerN2::recoveryDelay() const {
+  // 3, 6, 12, 30, lalu maksimum 60 detik.
+  static const uint32_t delays[] = {3000UL, 6000UL, 12000UL, 30000UL, 60000UL};
+  const uint8_t index = recoveryAttemptCount < 5 ? recoveryAttemptCount : 4;
+  return delays[index];
+}
+
+bool BlynkManagerN2::connectSaved() {
+  if (connectRequested) return false;
   String token = storage.getString("blynk_token");
   token.trim();
-  if (!token.length()) { state = "token_kosong"; return; }
+  if (!token.length()) { state = "token_kosong"; return false; }
   if (Blynk.connected()) Blynk.disconnect();
   activeToken = token;
   Blynk.config(activeToken.c_str());
   configured = true;
-  everAuthenticated = false; // Token baru harus membuktikan login manual terlebih dahulu
+  everAuthenticated = false; // Token baru harus membuktikan login manual terlebih dahulu.
+  recoveryAttemptCount = 0;
   nextRecoveryAttemptAt = 0;
   connectRequested = true;
   attemptDone = false;
   wasConnected = false;
   state = "menunggu_wifi";
+  return true;
 }
 
 void BlynkManagerN2::update() {
@@ -36,7 +46,8 @@ void BlynkManagerN2::update() {
     Blynk.run();
     state = "terhubung";
     wasConnected = true;
-    everAuthenticated = true; // Token terbukti valid karena pernah berhasil online
+    everAuthenticated = true;
+    recoveryAttemptCount = 0;
     static uint32_t lastAutomationPublish = 0;
     if ((uint32_t)(millis() - lastAutomationPublish) >= 10000UL) {
       lastAutomationPublish = millis();
@@ -58,14 +69,15 @@ void BlynkManagerN2::update() {
 
   if (wasConnected) {
     wasConnected = false;
-    // Koneksi pernah berhasil: tunggu WiFi router pulih, lalu auto-reconnect Blynk.
-    nextRecoveryAttemptAt = millis() + 3000UL;
+    recoveryAttemptCount = 0;
+    nextRecoveryAttemptAt = millis() + recoveryDelay();
+    if (recoveryAttemptCount < 4) ++recoveryAttemptCount;
     state = wifiManager.connected() ? "blynk_terputus_menunggu_reconnect" : "menunggu_router_pulih";
   }
 
   if (!configured) return;
 
-  // Percobaan manual: hanya satu kali. Gagal autentikasi tidak pernah diulang otomatis.
+  // Satu percobaan manual. Timeout dibuat pendek agar loop kontrol tetap responsif.
   if (connectRequested && !attemptDone) {
     if (!wifiManager.connected()) {
       state = "menunggu_wifi";
@@ -74,27 +86,29 @@ void BlynkManagerN2::update() {
     attemptDone = true;
     connectRequested = false;
     state = "menghubungkan";
-    bool ok = Blynk.connect(1500);
+    const bool ok = Blynk.connect(800);
     if (ok) {
       everAuthenticated = true;
+      recoveryAttemptCount = 0;
       state = "terhubung";
     } else {
       Blynk.disconnect();
       state = "gagal_periksa_token_atau_server";
-      // everAuthenticated tetap false jika token belum pernah terbukti valid.
     }
     return;
   }
 
-  // Pemulihan otomatis hanya untuk token yang sebelumnya sudah berhasil login.
-  // Satu percobaan singkat setiap 15 detik; tidak aktif untuk token salah.
+  // Recovery hanya untuk token yang sebelumnya terbukti valid.
   if (everAuthenticated && wifiManager.connected() &&
       (int32_t)(millis() - nextRecoveryAttemptAt) >= 0) {
-    nextRecoveryAttemptAt = millis() + 15000UL;
+    nextRecoveryAttemptAt = millis() + recoveryDelay();
+    if (recoveryAttemptCount < 4) ++recoveryAttemptCount;
     state = "mencoba_reconnect_blynk";
-    if (Blynk.connect(1200)) {
+    // Batas blocking pendek. Backoff mencegah percobaan rapat saat server mati.
+    if (Blynk.connect(500)) {
       state = "terhubung";
       wasConnected = true;
+      recoveryAttemptCount = 0;
     } else {
       Blynk.disconnect();
       state = "reconnect_blynk_tertunda";

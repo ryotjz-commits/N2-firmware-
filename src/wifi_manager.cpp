@@ -13,52 +13,75 @@ void WiFiManagerN2::begin() {
   // Tidak memanggil WiFi.begin() di boot. Pengguna harus menekan Hubungkan.
 }
 
-void WiFiManagerN2::connectSaved() {
+uint32_t WiFiManagerN2::reconnectDelay() const {
+  // 3, 6, 12, 30, lalu maksimum 60 detik.
+  static const uint32_t delays[] = {3000UL, 6000UL, 12000UL, 30000UL, 60000UL};
+  const uint8_t index = reconnectAttemptCount < 5 ? reconnectAttemptCount : 4;
+  return delays[index];
+}
+
+bool WiFiManagerN2::connectSaved() {
+  if (attemptActive || scanActive) return false; // Hindari operasi radio tumpang tindih.
+  if (WiFi.status() == WL_CONNECTED) {
+    state = "terhubung";
+    return true;
+  }
+
   String ssid = storage.getString("wifi_ssid");
   String pass = storage.getString("wifi_pass");
-  if (!ssid.length()) { state = "ssid_kosong"; return; }
+  if (!ssid.length()) { state = "ssid_kosong"; return false; }
+
   WiFi.disconnect(false, false);
   // Klik Hubungkan adalah percobaan manual baru; kegagalan kredensialnya
   // tidak boleh mewarisi hak auto-reconnect dari koneksi lama.
   everConnected = false;
+  reconnectAttemptCount = 0;
   nextReconnectAt = 0;
   attemptActive = true;
   connectStartedAt = millis();
   state = "menghubungkan";
-  WiFi.begin(ssid.c_str(), pass.c_str()); // Satu percobaan per klik
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  return true;
 }
 
 void WiFiManagerN2::update() {
-  if (WiFi.status() == WL_CONNECTED) {
+  const wl_status_t wifiStatus = WiFi.status();
+  if (wifiStatus == WL_CONNECTED) {
     if (state != "terhubung") {
       state = "terhubung";
       configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
     }
     attemptActive = false;
-    everConnected = true;             // Hanya setelah pernah berhasil masuk router
+    everConnected = true;
+    reconnectAttemptCount = 0;
     nextReconnectAt = 0;
     return;
   }
 
+  // Beri kesempatan penuh hingga timeout; WL_CONNECT_FAILED dapat bersifat
+  // sementara pada beberapa versi core/router, jadi tidak langsung dianggap final.
   if (attemptActive && (uint32_t)(millis() - connectStartedAt) >= 20000UL) {
     attemptActive = false;
-    WiFi.disconnect(false, false);   // Hentikan percobaan STA, AP tidak disentuh
-    state = everConnected ? "router_terputus_mencoba_kembali" : "gagal_periksa_password";
-    nextReconnectAt = millis() + 15000UL;
-  } else if (attemptActive && WiFi.status() == WL_CONNECT_FAILED) {
-    attemptActive = false;
-    WiFi.disconnect(false, false);
-    state = everConnected ? "router_terputus_mencoba_kembali" : "gagal_periksa_password";
-    nextReconnectAt = millis() + 15000UL;
+    WiFi.disconnect(false, false); // AP tetap aktif.
+    if (everConnected) {
+      state = "router_terputus_mencoba_kembali";
+      nextReconnectAt = millis() + reconnectDelay();
+      if (reconnectAttemptCount < 4) ++reconnectAttemptCount;
+    } else {
+      state = "gagal_periksa_password";
+      nextReconnectAt = 0;
+    }
   } else if (!attemptActive && state == "terhubung") {
-    // WiFi hilang setelah sebelumnya berhasil: aktifkan pemulihan terjadwal.
+    // WiFi hilang setelah sebelumnya berhasil: mulai recovery bertahap.
     state = everConnected ? "router_terputus_mencoba_kembali" : "terputus_tekan_hubungkan";
-    nextReconnectAt = millis() + 3000UL;
+    reconnectAttemptCount = 0;
+    nextReconnectAt = millis() + reconnectDelay();
+    if (everConnected && reconnectAttemptCount < 4) ++reconnectAttemptCount;
   }
 
-  // Auto-reconnect hanya diizinkan jika router pernah berhasil terhubung.
-  // Salah password pada percobaan pertama tidak akan memicu retry otomatis.
-  if (everConnected && !attemptActive && WiFi.status() != WL_CONNECTED &&
+  // Auto-reconnect hanya untuk jaringan yang pernah berhasil terhubung.
+  // Password salah pada koneksi pertama tidak akan memicu retry otomatis.
+  if (everConnected && !attemptActive &&
       (int32_t)(millis() - nextReconnectAt) >= 0) {
     String ssid = storage.getString("wifi_ssid");
     String pass = storage.getString("wifi_pass");
@@ -69,7 +92,7 @@ void WiFiManagerN2::update() {
       attemptActive = true;
       state = "menyambungkan_kembali_router";
     } else {
-      nextReconnectAt = millis() + 30000UL;
+      nextReconnectAt = millis() + 60000UL;
     }
   }
 }
@@ -85,20 +108,25 @@ String WiFiManagerN2::statusJson() const {
 }
 
 String WiFiManagerN2::scanJson() {
+  // Scan STA dapat memindahkan kanal radio dan mengganggu koneksi router.
+  // Minta pengguna scan saat STA tidak sedang terhubung/mencoba koneksi.
+  if (attemptActive || WiFi.status() == WL_CONNECTED) {
+    return "{\"scanning\":false,\"busy\":true,\"networks\":[]}";
+  }
+
   int n = WiFi.scanComplete();
-  if (n == WIFI_SCAN_RUNNING) return "{\"scanning\":true,\"networks\":[]}";
   if (!scanActive) {
-    WiFi.scanDelete();
-    WiFi.scanNetworks(true, true); // Asynchronous scan: jangan blokir loop utama
+    if (n >= 0) WiFi.scanDelete();
+    WiFi.scanNetworks(true, true); // Asynchronous; loop utama tetap berjalan.
     scanActive = true;
     return "{\"scanning\":true,\"networks\":[]}";
   }
-  n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return "{\"scanning\":true,\"networks\":[]}";
   if (n == WIFI_SCAN_FAILED) {
     scanActive = false;
     return "{\"scanning\":false,\"networks\":[]}";
   }
+
   String out = "{\"scanning\":false,\"networks\":[";
   for (int i = 0; i < n; ++i) {
     if (i) out += ",";
@@ -107,6 +135,7 @@ String WiFiManagerN2::scanJson() {
     out += "{\"ssid\":\"" + ssid + "\",\"rssi\":" + String(WiFi.RSSI(i)) + "}";
   }
   out += "]}";
-  WiFi.scanDelete(); scanActive = false;
+  WiFi.scanDelete();
+  scanActive = false;
   return out;
 }
