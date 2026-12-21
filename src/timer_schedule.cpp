@@ -19,13 +19,13 @@ void TimerSchedule::begin(){
 void TimerSchedule::startTimer(uint8_t ch,bool target,uint32_t durationMs){
  if(ch>=4 || durationMs==0 || durationMs>604800000UL)return;
  ChannelTimer t; t.active=true;t.target=target;t.remainingMs=durationMs;t.startedAt=millis();
- timerStart[ch]=millis();lastPersistAt[ch]=timerStart[ch];storage.setTimer(ch,t);
+ timerStart[ch]=millis();lastPersistAt[ch]=timerStart[ch];scheduleApplied[ch]=false;storage.setTimer(ch,t);
 }
 void TimerSchedule::cancelTimer(uint8_t ch){
  if(ch>=4)return;
  ChannelTimer t;
  storage.setTimer(ch,t);
- timerStart[ch]=0;lastPersistAt[ch]=0;
+ timerStart[ch]=0;lastPersistAt[ch]=0;scheduleApplied[ch]=false;
 }
 
 bool TimerSchedule::getTimerStatus(uint8_t ch,uint32_t &remainingMs){
@@ -75,8 +75,10 @@ void TimerSchedule::setSchedule(uint8_t ch,bool enabled,uint16_t onMinute,uint16
 
 void TimerSchedule::update(){
  const uint32_t now=millis();
+ bool timerRunning[4]={false,false,false,false};
 
- // Timer tetap diproses independen dari jadwal harian.
+ // Timer memiliki prioritas lebih tinggi daripada jadwal harian.
+ // Selama timer aktif, jadwal tidak boleh menimpa target timer.
  for(uint8_t i=0;i<4;i++){
   ChannelTimer t=storage.getTimer(i);
   if(t.active){
@@ -84,13 +86,16 @@ void TimerSchedule::update(){
    if(elapsed>=t.remainingMs){
     relay.setRelay(i,t.target,SRC_TIMER);
     cancelTimer(i);
-   }else if((uint32_t)(now-lastPersistAt[i])>=60000UL){
-    // Persist remaining time once per minute instead of writing NVS on every loop.
-    t.remainingMs-=elapsed;
-    t.startedAt=now;
-    storage.setTimer(i,t);
-    timerStart[i]=now;
-    lastPersistAt[i]=now;
+   }else{
+    timerRunning[i]=true;
+    if((uint32_t)(now-lastPersistAt[i])>=60000UL){
+     // Persist remaining time once per minute instead of writing NVS on every loop.
+     t.remainingMs-=elapsed;
+     t.startedAt=now;
+     storage.setTimer(i,t);
+     timerStart[i]=now;
+     lastPersistAt[i]=now;
+    }
    }
   }
  }
@@ -100,13 +105,17 @@ void TimerSchedule::update(){
  if(!getLocalTime(&ti,0))return;
  const int minuteOfDay=ti.tm_hour*60+ti.tm_min;
  const int minuteKey=ti.tm_yday*1440+minuteOfDay;
- if(minuteKey==lastMinute)return;
- lastMinute=minuteKey;
+ const bool newMinute=(minuteKey!=lastMinute);
+ if(newMinute)lastMinute=minuteKey;
 
  for(uint8_t i=0;i<4;i++){
   ChannelSchedule s=storage.getSchedule(i);
-  if(!s.enabled)continue;
-  if(s.onMinute>=1440 || s.offMinute>=1440)continue;
+  if(!s.enabled || s.onMinute>=1440 || s.offMinute>=1440){
+   scheduleApplied[i]=false;
+   continue;
+  }
+  if(timerRunning[i]){scheduleApplied[i]=false;continue;} // Timer sedang mengambil alih channel ini.
+  if(!newMinute && scheduleApplied[i])continue;
 
   // Tentukan kondisi ON untuk jadwal normal maupun melewati tengah malam.
   bool shouldBeOn=false;
@@ -116,7 +125,7 @@ void TimerSchedule::update(){
    shouldBeOn=(minuteOfDay>=s.onMinute || minuteOfDay<s.offMinute);
   } // Jika jam ON dan OFF sama, jadwal dianggap tidak memiliki rentang aktif.
 
-  // Terapkan sekali saat boot/perubahan jadwal, lalu hanya saat status berubah.
+  // Terapkan saat boot/perubahan jadwal/pergantian menit, lalu hanya saat status berubah.
   if(!scheduleApplied[i] || scheduleState[i]!=shouldBeOn){
    relay.setRelay(i,shouldBeOn,SRC_SCHEDULE);
    scheduleState[i]=shouldBeOn;

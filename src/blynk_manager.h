@@ -14,6 +14,8 @@ private:
   bool attemptDone = false;
   bool wasConnected = false;
   bool configured = false;
+  uint32_t connectRequestedAt = 0;
+  static constexpr uint32_t WIFI_WAIT_TIMEOUT_MS = 120000UL;
   bool everAuthenticated = false;
   uint32_t nextRecoveryAttemptAt = 0;
   uint8_t recoveryAttemptCount = 0;

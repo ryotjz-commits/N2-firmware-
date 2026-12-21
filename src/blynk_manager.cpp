@@ -35,6 +35,7 @@ bool BlynkManagerN2::connectSaved() {
   recoveryAttemptCount = 0;
   nextRecoveryAttemptAt = 0;
   connectRequested = true;
+  connectRequestedAt = millis();
   attemptDone = false;
   wasConnected = false;
   state = "menunggu_wifi";
@@ -76,6 +77,17 @@ void BlynkManagerN2::update() {
   }
 
   if (!configured) return;
+
+  // Permintaan manual tidak boleh menggantung selamanya ketika router mati.
+  // Setelah 2 menit, pengguna dapat mencoba kembali tanpa restart ESP32.
+  if (connectRequested && !attemptDone &&
+      (uint32_t)(millis() - connectRequestedAt) >= WIFI_WAIT_TIMEOUT_MS) {
+    connectRequested = false;
+    attemptDone = true;
+    state = "timeout_menunggu_wifi";
+    Serial.println("[BLYNK] Timeout menunggu Wi-Fi; permintaan manual dibatalkan.");
+    return;
+  }
 
   // Satu percobaan manual. Timeout dibuat pendek agar loop kontrol tetap responsif.
   if (connectRequested && !attemptDone) {
