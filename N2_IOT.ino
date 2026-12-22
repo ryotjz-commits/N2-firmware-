@@ -6,10 +6,12 @@
 #include "src/web_dashboard.h"
 #include "src/blynk_manager.h"
 #include "src/timer_schedule.h"
+#include "src/time_manager.h"
 
 void setup() {
   Serial.begin(115200);
   storage.begin();
+  timeManager.begin();
   relay.begin();                 // Restore output sebelum WiFi/Blynk dimulai
   button.begin();
   wifiManager.begin();
@@ -21,6 +23,7 @@ void setup() {
 void loop() {
   button.update();
   wifiManager.update();
+  timeManager.update();
   webDashboard.update();
   blynkManager.update();
   timerSchedule.update();

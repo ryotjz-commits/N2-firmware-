@@ -15,6 +15,7 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - `src/web_dashboard.*` — web UI dan API.
 - `src/blynk_manager.*` — koneksi Blynk dan V0–V3.
 - `src/timer_schedule.*` — timer dan jadwal.
+- `src/time_manager.*` — validasi waktu NTP dan mode offline holdover.
 
 ## Library
 - ESP32 Arduino core (board package `esp32` oleh Espressif Systems)
@@ -36,8 +37,8 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 ## Catatan teknis penting
 - Relay ACTIVE HIGH: HIGH=ON, LOW=OFF. Status disimpan setiap ada perubahan dan dipulihkan sebelum jaringan dimulai.
 - Tombol memakai INPUT_PULLUP, aktif LOW, debounce 50 ms.
-- NTP memakai WIB (UTC+7). Jadwal harian baru berjalan setelah waktu berhasil tersinkron.
-- Pemulihan timer setelah reboot memakai checkpoint sisa durasi yang disimpan setiap 60 detik; karena jam monotonic millis() di-reset saat boot, tambahan waktu setelah listrik padam dibatasi sekitar satu menit. Untuk timer yang harus akurat melewati restart/padam, diperlukan RTC atau timestamp epoch NTP.
+- NTP memakai WIB (UTC+7). N2 Time Manager memvalidasi epoch NTP pada setiap boot. Setelah valid, waktu tetap berjalan dengan clock monotonic ESP32 saat internet terputus selama perangkat tetap menyala (OFFLINE_HOLDOVER).
+- Kebijakan Fail Safe: timer hasil pemulihan dari NVS ditahan sampai waktu NTP valid kembali. Setelah valid, timer dilanjutkan dari checkpoint terakhir; waktu selama ESP32 kehilangan daya tidak dikurangkan karena tanpa RTC tidak dapat diketahui. Timer baru yang dimulai manual tetap dapat berjalan offline menggunakan millis(). Jadwal harian ditahan sampai NTP valid pada boot tersebut.
 - WebServer bawaan ESP32 bersifat polling di loop; operasi scan WiFi dapat memerlukan beberapa detik. Hindari menjalankan scan berulang.
 - Untuk beban induktif/mains, gunakan isolasi, sekering, enclosure, dan wiring sesuai standar keselamatan.
 
@@ -75,7 +76,7 @@ Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tomb
 - Rentang valid adalah 1–10080 menit (maksimal 7 hari). Firmware mengonversi menit menjadi milidetik secara internal.
 - V16–V19 menerima enable jadwal (`0`/`1`). V20–V23 mengembalikan CSV `scheduleEnabled,timerActive,remainingSeconds,timerTarget,onMinute,offMinute` dan harus bertipe String/Text. Pisahkan datastream status dari datastream perintah agar tidak terjadi konflik.
 
-- Timer aktif menyimpan checkpoint sisa waktu ke NVS setiap 60 detik, bukan setiap loop, untuk membatasi penulisan flash sambil mempertahankan pemulihan setelah restart.
+- Timer aktif menyimpan checkpoint sisa waktu ke NVS setiap 60 detik, bukan setiap loop. Timer hasil pemulihan ditahan sampai NTP valid (Fail Safe); setelah itu countdown dilanjutkan dari checkpoint. Timer baru yang dimulai manual berjalan dengan millis() meskipun internet tidak tersedia.
 
 ### Pemetaan Blynk untuk APK N2 IOT
 | Virtual Pin | Fungsi | Tipe datastream |
