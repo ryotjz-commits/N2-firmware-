@@ -155,3 +155,8 @@ Build validation is required using the repository GitHub Actions Arduino ESP32 w
 - Activity history and browser-only theme preference are not included.
 - Backup JSON contains Wi-Fi password and Blynk token in plaintext. Store it securely; the local dashboard endpoints currently rely on local-network/AP access and do not provide user authentication.
 - ArduinoJson is installed by the GitHub Actions workflow for JSON parsing/serialization.
+
+
+## Koreksi audit kompatibilitas APK Novia Home (22 Desember 2026)
+
+Status autentikasi Blynk yang pernah berhasil kini disimpan persisten pada Preferences dengan key `blynk_validated`. Token baru yang disimpan melalui dashboard ditandai belum tervalidasi dan memerlukan tombol **Hubungkan Blynk**. Pada boot, reconnect otomatis hanya berjalan untuk token yang sebelumnya telah berhasil login. Ini mencegah token salah yang tersimpan memicu percobaan koneksi berulang tanpa batas. Rincian kontrak pin dan pengaturan APK ada di `AUDIT_KOMPATIBILITAS_NOVIA_HOME.md`.
