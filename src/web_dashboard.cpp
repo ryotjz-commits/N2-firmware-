@@ -136,10 +136,41 @@ void WebDashboard::begin(){ server.on("/",HTTP_GET,[]{server.send(200,"text/html
    StaticJsonDocument<4096> doc; DeserializationError err=deserializeJson(doc,server.arg("plain"));
    if(err || doc["product"]!="N2-IOT" || doc["schemaVersion"]!=1){server.send(400,"application/json","{\"ok\":false,\"error\":\"format backup tidak valid atau versi tidak didukung\"}");return;}
    JsonObject wifi=doc["wifi"]; JsonArray channels=doc["channels"];
-   if(!wifi.is<JsonObject>() || !wifi["ssid"].is<const char*>() || !wifi["password"].is<const char*>() || !doc["blynkToken"].is<const char*>() || channels.size()!=4){server.send(400,"application/json","{\"ok\":false,\"error\":\"struktur konfigurasi tidak lengkap\"}");return;}
+   if(!doc["wifi"].is<JsonObject>() ||
+   !wifi["ssid"].is<const char*>() ||
+   !wifi["password"].is<const char*>() ||
+   !doc["blynkToken"].is<const char*>() ||
+   channels.size()!=4){server.send(400,"application/json","{\"ok\":false,\"error\":\"struktur konfigurasi tidak lengkap\"}");return;}
    String ssid=wifi["ssid"].as<String>(), pass=wifi["password"].as<String>(), token=doc["blynkToken"].as<String>();
    if(ssid.length()>32 || pass.length()>64 || token.length()>256){server.send(400,"application/json","{\"ok\":false,\"error\":\"panjang kredensial tidak valid\"}");return;}
-   for(uint8_t i=0;i<4;i++){JsonObject c=channels[i];JsonObject sc=c["schedule"];JsonObject tm=c["timer"];if(!c.is<JsonObject>() || !c["name"].is<const char*>() || !sc.is<JsonObject>() || !tm.is<JsonObject>() || !sc["enabled"].is<bool>() || !sc["onMinute"].is<uint16_t>() || !sc["offMinute"].is<uint16_t>() || !tm["active"].is<bool>() || !tm["target"].is<bool>() || !tm["remainingMs"].is<uint32_t>() || c["name"].as<String>().length()>20 || sc["onMinute"].as<int>()>=1440 || sc["offMinute"].as<int>()>=1440 || tm["remainingMs"].as<uint32_t>()>604800000UL){server.send(400,"application/json","{\"ok\":false,\"error\":\"data channel atau timer tidak valid\"}");return;}}
+   for(uint8_t i=0; i<4; i++) {
+    JsonObject c = channels[i];
+    JsonObject sc = c["schedule"];
+    JsonObject tm = c["timer"];
+
+    if(!channels[i].is<JsonObject>() ||
+       !c["name"].is<const char*>() ||
+       !c["schedule"].is<JsonObject>() ||
+       !c["timer"].is<JsonObject>() ||
+       !sc["enabled"].is<bool>() ||
+       !sc["onMinute"].is<uint16_t>() ||
+       !sc["offMinute"].is<uint16_t>() ||
+       !tm["active"].is<bool>() ||
+       !tm["target"].is<bool>() ||
+       !tm["remainingMs"].is<uint32_t>() ||
+       c["name"].as<String>().length()>20 ||
+       sc["onMinute"].as<int>()>=1440 ||
+       sc["offMinute"].as<int>()>=1440 ||
+       tm["remainingMs"].as<uint32_t>()>604800000UL) {
+
+        server.send(
+            400,
+            "application/json",
+            "{\"ok\":false,\"error\":\"data channel atau timer tidak valid\"}"
+        );
+        return;
+    }
+}
    // Semua validasi selesai sebelum menulis NVS: konfigurasi lama tetap utuh bila file tidak valid.
    storage.putString("wifi_ssid",ssid);storage.putString("wifi_pass",pass);storage.putString("blynk_token",token);
    for(uint8_t i=0;i<4;i++){JsonObject c=channels[i];String name=c["name"].as<String>();storage.putString((String("chname")+i).c_str(),name);JsonObject sc=c["schedule"];ChannelSchedule schedule;schedule.enabled=sc["enabled"]|false;schedule.onMinute=sc["onMinute"].as<uint16_t>();schedule.offMinute=sc["offMinute"].as<uint16_t>();storage.setSchedule(i,schedule);JsonObject tm=c["timer"];ChannelTimer timer;timer.active=tm["active"]|false;timer.target=tm["target"]|false;timer.remainingMs=tm["remainingMs"].as<uint32_t>();storage.setTimer(i,timer);}
