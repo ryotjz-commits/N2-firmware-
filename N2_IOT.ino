@@ -7,11 +7,13 @@
 #include "src/blynk_manager.h"
 #include "src/timer_schedule.h"
 #include "src/time_manager.h"
+#include "src/activity_log.h"
 
 void setup() {
   Serial.begin(115200);
   storage.begin();
   timeManager.begin();
+  activityLog.begin();
   relay.begin();                 // Restore output sebelum WiFi/Blynk dimulai
   button.begin();
   wifiManager.begin();
@@ -27,4 +29,5 @@ void loop() {
   webDashboard.update();
   blynkManager.update();
   timerSchedule.update();
+  activityLog.update();
 }

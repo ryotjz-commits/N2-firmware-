@@ -132,3 +132,14 @@ Catatan keamanan dan batasan yang masih perlu diketahui:
 - Status empat relay, timer (termasuk status ditahan dan sisa waktu), serta jadwal ditampilkan sebagai snapshot diagnostik.
 - Fitur ini bersifat read-only dan tidak mengubah relay, timer, schedule, koneksi, atau konfigurasi perangkat.
 - V1 belum menyimpan riwayat gangguan secara permanen; data reset reason menunjukkan alasan reset terakhir yang dilaporkan ESP32.
+
+
+## N2 Activity Log & Monitoring Navigation V1
+
+- Added a dedicated **Monitor** tab grouping Device Health Center and Activity Log.
+- Added persistent Activity Log in a separate Preferences namespace (`n2events`), retaining up to 24 newest events without changing existing device configuration keys.
+- Records relay changes with source (button, dashboard, Blynk, timer, schedule), timer start/cancel/completion, schedule configuration, Wi-Fi/Blynk transitions, time validity, boot, restart, and reset requests.
+- Added read-only `GET /api/events` and log-only `POST /api/events/clear` endpoints. Clearing activity history does not erase device configuration.
+- Existing Home, Timer, Schedule, Wi-Fi, and System pages and their IDs/endpoints are retained.
+
+Build validation is required using the repository GitHub Actions Arduino ESP32 workflow before flashing hardware.
