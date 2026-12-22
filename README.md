@@ -143,3 +143,13 @@ Catatan keamanan dan batasan yang masih perlu diketahui:
 - Existing Home, Timer, Schedule, Wi-Fi, and System pages and their IDs/endpoints are retained.
 
 Build validation is required using the repository GitHub Actions Arduino ESP32 workflow before flashing hardware.
+
+
+## Backup & Restore V1
+- Added JSON export/import in the System page and `/api/backup` + `/api/restore` endpoints.
+- Backup includes Wi-Fi SSID/password, Blynk Auth Token, four channel names, daily schedules, and current timer checkpoint/remaining duration.
+- Runtime relay output is deliberately excluded; restore does not force relays ON/OFF. Restored active timers enter the existing reboot recovery policy and remain paused until NTP is valid.
+- Restore validates product/schema, required fields, channel count, credential lengths, schedule ranges, and timer bounds before writing any NVS values. Invalid files leave existing settings untouched. A successful restore restarts the ESP32.
+- Activity history and browser-only theme preference are not included.
+- Backup JSON contains Wi-Fi password and Blynk token in plaintext. Store it securely; the local dashboard endpoints currently rely on local-network/AP access and do not provide user authentication.
+- ArduinoJson is installed by the GitHub Actions workflow for JSON parsing/serialization.
