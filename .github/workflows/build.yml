@@ -1,44 +1,59 @@
+
 name: Build N2 IOT
+
 on:
   push:
     branches: [ main, master ]
   pull_request:
   workflow_dispatch:
+
 jobs:
   compile:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Install Arduino CLI
         uses: arduino/setup-arduino-cli@v2
+
       - name: Configure Arduino CLI
         run: arduino-cli config init
+
       - name: Install ESP32 core
         run: |
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
+
       - name: Install Blynk library
         run: arduino-cli lib install Blynk
+
+      - name: Install ArduinoJson library
+        run: arduino-cli lib install ArduinoJson
+
       - name: Prepare Arduino sketch folder
         shell: bash
         run: |
           set -euo pipefail
-          # Arduino CLI mewajibkan nama folder sketch sama dengan nama file .ino.
-          # Stage source ke folder N2_IOT agar tetap bekerja meski nama repository berbeda.
+
           mkdir -p "$RUNNER_TEMP/N2_IOT"
+
           if [ -f "N2_IOT/N2_IOT.ino" ]; then
             cp -R N2_IOT/. "$RUNNER_TEMP/N2_IOT/"
           elif [ -f "N2_IOT.ino" ]; then
             cp -R . "$RUNNER_TEMP/N2_IOT/"
             rm -rf "$RUNNER_TEMP/N2_IOT/.git" "$RUNNER_TEMP/N2_IOT/.github" "$RUNNER_TEMP/N2_IOT/build"
           else
-            echo "ERROR: N2_IOT.ino tidak ditemukan. Pastikan file sketch ada di root atau folder N2_IOT/."
+            echo "ERROR: N2_IOT.ino tidak ditemukan."
             exit 1
           fi
+
           test -f "$RUNNER_TEMP/N2_IOT/N2_IOT.ino"
+
       - name: Compile
         run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir build "$RUNNER_TEMP/N2_IOT"
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
@@ -47,3 +62,4 @@ jobs:
             build/*.bin
             build/*.elf
           if-no-files-found: warn
+          
