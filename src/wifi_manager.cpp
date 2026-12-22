@@ -1,6 +1,7 @@
 #include "wifi_manager.h"
 #include "config.h"
 #include "storage.h"
+#include "time_manager.h"
 
 WiFiManagerN2 wifiManager;
 
@@ -58,7 +59,7 @@ void WiFiManagerN2::update() {
   if (wifiStatus == WL_CONNECTED) {
     if (state != "terhubung") {
       state = "terhubung";
-      configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
+      timeManager.onNetworkConnected();
     }
     attemptActive = false;
     everConnected = true;
