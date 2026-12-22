@@ -13,7 +13,7 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 - `src/button.*` — tombol debounce.
 - `src/wifi_manager.*` — AP + STA dan scan WiFi.
 - `src/web_dashboard.*` — web UI dan API.
-- `src/blynk_manager.*` — koneksi Blynk dan V0–V3.
+- `src/blynk_manager.*` — koneksi Blynk dan mapping Virtual Pin relay dinamis.
 - `src/timer_schedule.*` — timer dan jadwal.
 - `src/time_manager.*` — validasi waktu NTP dan mode offline holdover.
 
@@ -31,8 +31,10 @@ Workflow `.github/workflows/build.yml` memasang Arduino CLI, ESP32 core, library
 ## Akses dan konfigurasi
 - AP selalu aktif: SSID `N2 IOT`, password `12345678`, dashboard `http://192.168.4.1`.
 - Isi SSID/password WiFi dan kredensial Blynk di dashboard. Tekan Simpan & Restart setelah konfigurasi.
-- Blynk Virtual Pin V0–V3 masing-masing CH1–CH4.
-- Template ID/Name disimpan dinamis di NVS sebagai metadata. Koneksi runtime memakai Auth Token melalui `Blynk.config(token)`; Template ID/Name tidak dapat dijadikan pengganti token pada koneksi runtime standar Blynk.
+- Mapping Virtual Pin relay dapat diatur dari dashboard lokal pada menu Sistem. Default tetap V0–V3 untuk kompatibilitas lama. Samakan nomor pin CH1–CH4 di APK dengan mapping firmware.
+- Virtual Pin relay boleh dipilih dari V0–V255 dan harus unik. Jika salah satu relay memakai V4–V23, pin tersebut diprioritaskan sebagai relay dan panel Timer/Jadwal N2 pada APK otomatis dinonaktifkan untuk perangkat itu.
+- APK saat ini menyimpan mapping di konfigurasi perangkat Android dan tidak mengirimkannya otomatis ke firmware. Setelah mengubah mapping di firmware, ubah nilai yang sama di konfigurasi Novia Home.
+- Template ID/Name ditetapkan saat kompilasi melalui `src/config.h`. Auth Token perangkat disimpan di NVS dan dipakai saat koneksi runtime melalui `Blynk.config(token)`.
 
 ## Catatan teknis penting
 - Relay ACTIVE HIGH: HIGH=ON, LOW=OFF. Status disimpan setiap ada perubahan dan dipulihkan sebelum jaringan dimulai.
@@ -81,14 +83,14 @@ Setelah mengganti password router atau Auth Token, simpan dahulu lalu tekan tomb
 ### Pemetaan Blynk untuk APK N2 IOT
 | Virtual Pin | Fungsi | Tipe datastream |
 |---|---|---|
-| V0–V3 | Status/perintah relay CH1–CH4 | Integer (0/1) |
-| V4–V7 | Perintah timer `ON,menit`, `OFF,menit`, atau `CANCEL` | String |
-| V8–V11 | Waktu ON CH1–CH4 (menit sejak 00:00) | Integer |
-| V12–V15 | Waktu OFF CH1–CH4 (menit sejak 00:00) | Integer |
-| V16–V19 | Enable jadwal CH1–CH4 (0/1) | Integer |
-| V20–V23 | Status otomatisasi CSV (6 field) | String |
+| Mapping CH1–CH4 | Pin relay dinamis yang dipilih di dashboard firmware dan disamakan di APK | Integer (0/1) |
+| V4–V7 | Perintah timer `ON,menit`, `OFF,menit`, atau `CANCEL` (jika tidak bentrok mapping relay) | String |
+| V8–V11 | Waktu ON CH1–CH4 (menit sejak 00:00; jika otomatisasi aktif) | Integer |
+| V12–V15 | Waktu OFF CH1–CH4 (menit sejak 00:00; jika otomatisasi aktif) | Integer |
+| V16–V19 | Enable jadwal CH1–CH4 (0/1; jika otomatisasi aktif) | Integer |
+| V20–V23 | Status otomatisasi CSV (6 field; output hanya saat otomatisasi aktif) | String |
 
-Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah output status saja dan tidak boleh dipakai sebagai input perintah.
+Pastikan datastream V4–V7 dan V20–V23 bertipe String. V20–V23 adalah output status saja dan tidak boleh dipakai sebagai input perintah. Jika mapping relay memakai salah satu V4–V23, firmware memprioritaskan relay dan menonaktifkan seluruh handler/publikasi otomatisasi; APK juga menonaktifkan panel Timer/Jadwal berdasarkan pemeriksaan konflik.
 
 
 ## Penyempurnaan koneksi Wi-Fi dan Blynk
