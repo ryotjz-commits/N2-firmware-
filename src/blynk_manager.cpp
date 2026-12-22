@@ -4,6 +4,7 @@
 #include "relay.h"
 #include "wifi_manager.h"
 #include "timer_schedule.h"
+#include "activity_log.h"
 
 #define BLYNK_PRINT Serial
 #include <BlynkSimpleEsp32.h>
@@ -194,6 +195,7 @@ static void handleTimerCommand(uint8_t ch, const String& raw) {
   command.trim();
   command.toUpperCase();
   if (command == "CANCEL") {
+    activityLog.add("TIMER", String("Timer CH")+String(ch+1)+" dibatalkan melalui Blynk");
     timerSchedule.cancelTimer(ch);
     return;
   }

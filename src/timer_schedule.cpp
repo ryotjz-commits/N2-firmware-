@@ -2,6 +2,7 @@
 #include "storage.h"
 #include "relay.h"
 #include "time_manager.h"
+#include "activity_log.h"
 #include <time.h>
 
 TimerSchedule timerSchedule;
@@ -38,6 +39,7 @@ void TimerSchedule::startTimer(uint8_t ch, bool target, uint32_t durationMs) {
   timerPaused[ch] = false; // Timer baru adalah durasi monotonic, bisa berjalan offline.
   scheduleApplied[ch] = false;
   storage.setTimer(ch, t);
+  activityLog.add("TIMER", String("Timer CH")+String(ch+1)+" dimulai; target "+(target?"ON":"OFF")+", durasi "+String(durationMs/60000UL)+" menit");
 }
 
 void TimerSchedule::cancelTimer(uint8_t ch) {
@@ -111,6 +113,7 @@ void TimerSchedule::setSchedule(uint8_t ch, bool enabled, uint16_t onMinute, uin
   s.onMinute = onMinute;
   s.offMinute = offMinute;
   storage.setSchedule(ch, s);
+  activityLog.add("JADWAL", String("Jadwal CH")+String(ch+1)+(enabled?" diaktifkan":" dinonaktifkan")+"; ON "+String(onMinute/60)+":"+(onMinute%60<10?"0":"")+String(onMinute%60)+"; OFF "+String(offMinute/60)+":"+(offMinute%60<10?"0":"")+String(offMinute%60));
   scheduleApplied[ch] = false;
 }
 
@@ -132,10 +135,12 @@ void TimerSchedule::update() {
       timerStart[i] = now;
       lastPersistAt[i] = now;
       timerPaused[i] = false;
+      activityLog.add("TIMER", String("Timer CH")+String(i+1)+" dilanjutkan setelah waktu valid");
     }
 
     const uint32_t elapsed = (uint32_t)(now - timerStart[i]);
     if (elapsed >= t.remainingMs) {
+      activityLog.add("TIMER", String("Timer CH")+String(i+1)+" selesai");
       relay.setRelay(i, t.target, SRC_TIMER);
       cancelTimer(i);
     } else {
