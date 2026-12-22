@@ -7,6 +7,7 @@
 #include "blynk_manager.h"
 #include "timer_schedule.h"
 #include "time_manager.h"
+#include <esp_system.h>
 WebServer server(WEB_PORT); WebDashboard webDashboard;
 static String page(){return R"HTML(<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>N2 IOT</title>
@@ -22,7 +23,7 @@ static String page(){return R"HTML(<!doctype html>
 <section class="page" id="page-timer"><div class="pagehead"><h2>Timer</h2><p>Atur target relay dan durasi hitung mundur dalam menit.</p></div><div class="panel"><h3>Buat timer baru</h3><div class="formgrid"><div><label for="tc">Channel</label><select id="tc"><option value="0">CH1</option><option value="1">CH2</option><option value="2">CH3</option><option value="3">CH4</option></select></div><div><label for="tt">Target relay</label><select id="tt"><option value="1">Nyalakan (ON)</option><option value="0">Matikan (OFF)</option></select></div></div><label for="td">Durasi (menit)</label><input id="td" type="number" min="1" max="10080" step="1" value="1" placeholder="Contoh: 15"><div class="btnrow"><button class="btn primary" onclick="timer()">▶ Mulai Timer</button><button class="btn" onclick="cancelTimer()">Batalkan Timer</button></div><p class="muted">Rentang durasi yang didukung: 1–10080 menit (maksimal 7 hari).</p></div><div class="panel"><h3>Status timer per channel</h3><div id="timerStatus" class="empty">Memuat timer...</div></div></section>
 <section class="page" id="page-schedule"><div class="pagehead"><h2>Jadwal harian</h2><p>Setiap channel memiliki jadwal ON/OFF yang independen.</p></div><div class="notice">Jadwal mengikuti waktu WIB (UTC+7). NTP diperlukan setelah ESP32 boot. Jika internet terputus saat ESP32 tetap menyala, waktu berjalan dalam mode offline holdover.</div><div id="schedules"><div class="empty">Memuat jadwal...</div></div></section>
 <section class="page" id="page-wifi"><div class="pagehead"><h2>Koneksi Wi-Fi</h2><p>Kelola jaringan router untuk koneksi internet dan sinkronisasi waktu.</p></div><div class="panel"><h3>Pindai jaringan</h3><button class="btn" onclick="scan()">⌕ Scan Wi-Fi</button><div id="nets" class="muted" style="margin-top:10px">Belum ada hasil pemindaian.</div><div class="divider"></div><label for="ssid">Nama jaringan (SSID)</label><input id="ssid" placeholder="Masukkan SSID"><label for="pass">Password Wi-Fi</label><div class="password-wrap"><input id="pass" type="password" placeholder="Password jaringan" autocomplete="new-password"><button class="btn password-toggle" id="wifiPassToggle" type="button" onclick="toggleWifiPassword()" aria-label="Tampilkan password" aria-pressed="false">Lihat</button></div><div class="btnrow"><button class="btn" onclick="saveWifi()">Simpan Wi-Fi</button><button class="btn primary" onclick="connectWifi()">Hubungkan</button></div><div id="wifiStatus" class="muted">Status koneksi belum dibaca.</div></div><div class="notice">Access Point perangkat tetap tersedia melalui N2 IOT · 192.168.4.1.</div></section>
-<section class="page" id="page-system"><div class="pagehead"><h2>Pengaturan sistem</h2><p>Konfigurasi Blynk dan pemeliharaan perangkat.</p></div><div class="panel"><h3>Nama Channel Relay</h3><p class="muted">Ubah nama 4 channel sesuai perangkat. Nama tersimpan di ESP32 dan langsung tampil di dashboard, timer, serta jadwal.</p><div id="channelNames"></div></div><div class="panel"><h3>Blynk IoT</h3><p class="muted">Template Novia Home ditetapkan di firmware. Masukkan Auth Token perangkat.</p><label for="token">Auth Token</label><input id="token" type="password" placeholder="Masukkan Auth Token Blynk"><div class="btnrow"><button class="btn" onclick="saveBlynk()">Simpan Auth Token</button><button class="btn primary" onclick="connectBlynk()">Hubungkan Blynk</button></div><div id="blynkStatus" class="muted">Status Blynk belum dibaca.</div></div><div class="panel"><h3>Tampilan</h3><p class="muted">Pilih tema dashboard sesuai kenyamanan.</p><div class="btnrow"><button class="btn" onclick="setTheme('light')">☀ Light</button><button class="btn" onclick="setTheme('dark')">☾ Dark</button></div></div><div class="panel"><h3>Pemeliharaan</h3><p class="muted">Restart perangkat atau hapus seluruh konfigurasi tersimpan.</p><div class="btnrow"><button class="btn" onclick="restart()">Restart ESP32</button><button class="btn danger" onclick="resetAll()">Reset semua setting</button></div></div><div class="panel"><h3>Informasi perangkat</h3><div class="muted">N2 IOT · ESP32 Dev Kit V1<br>Relay 4 channel · Active HIGH<br>Zona waktu: WIB (UTC+7)</div></div></section>
+<section class="page" id="page-system"><div class="pagehead"><h2>Pengaturan sistem</h2><p>Konfigurasi Blynk dan pemeliharaan perangkat.</p></div><div class="panel"><h3>Nama Channel Relay</h3><p class="muted">Ubah nama 4 channel sesuai perangkat. Nama tersimpan di ESP32 dan langsung tampil di dashboard, timer, serta jadwal.</p><div id="channelNames"></div></div><div class="panel"><h3>Blynk IoT</h3><p class="muted">Template Novia Home ditetapkan di firmware. Masukkan Auth Token perangkat.</p><label for="token">Auth Token</label><input id="token" type="password" placeholder="Masukkan Auth Token Blynk"><div class="btnrow"><button class="btn" onclick="saveBlynk()">Simpan Auth Token</button><button class="btn primary" onclick="connectBlynk()">Hubungkan Blynk</button></div><div id="blynkStatus" class="muted">Status Blynk belum dibaca.</div></div><div class="panel"><h3>Tampilan</h3><p class="muted">Pilih tema dashboard sesuai kenyamanan.</p><div class="btnrow"><button class="btn" onclick="setTheme('light')">☀ Light</button><button class="btn" onclick="setTheme('dark')">☾ Dark</button></div></div><div class="panel"><h3>Pemeliharaan</h3><p class="muted">Restart perangkat atau hapus seluruh konfigurasi tersimpan.</p><div class="btnrow"><button class="btn" onclick="restart()">Restart ESP32</button><button class="btn danger" onclick="resetAll()">Reset semua setting</button></div></div><div class="panel"><h3>Informasi perangkat</h3><div class="muted">N2 IOT · ESP32 Dev Kit V1<br>Relay 4 channel · Active HIGH<br>Zona waktu: WIB (UTC+7)</div></div><div class="panel"><h3>Device Health Center</h3><p class="muted">Pemantauan kondisi ESP32 secara lokal. Data diperbarui setiap 5 detik.</p><div id="healthStatus" class="notice">Mengambil data kesehatan perangkat...</div><div class="formgrid" style="margin-top:10px"><div class="schedule"><div class="muted">Uptime</div><strong id="hUptime">--</strong></div><div class="schedule"><div class="muted">Wi-Fi RSSI</div><strong id="hRssi">--</strong></div><div class="schedule"><div class="muted">Free Heap</div><strong id="hHeap">--</strong></div><div class="schedule"><div class="muted">Minimum Heap</div><strong id="hMinHeap">--</strong></div><div class="schedule"><div class="muted">CPU</div><strong id="hCpu">--</strong></div><div class="schedule"><div class="muted">AP Clients</div><strong id="hAp">--</strong></div></div><div class="divider"></div><div class="schedinfo" id="hDetails">Detail perangkat belum tersedia.</div><div class="divider"></div><strong style="font-size:13px">Status relay dan otomatisasi</strong><div id="hRelays" class="schedinfo">Memuat...</div><div class="divider"></div><div class="muted" id="hUpdated">Belum diperbarui.</div></div></section>
 </div><nav class="nav"><div class="navinner"><button class="navbtn active" data-page="home" onclick="showPage('home',this)"><span class="ico">⌂</span><small>Home</small></button><button class="navbtn" data-page="timer" onclick="showPage('timer',this)"><span class="ico">◷</span><small>Timer</small></button><button class="navbtn" data-page="schedule" onclick="showPage('schedule',this)"><span class="ico">▦</span><small>Jadwal</small></button><button class="navbtn" data-page="wifi" onclick="showPage('wifi',this)"><span class="ico">⌁</span><small>Wi-Fi</small></button><button class="navbtn" data-page="system" onclick="showPage('system',this)"><span class="ico">⚙</span><small>Sistem</small></button></div></nav>
 <script>
 const $=id=>document.getElementById(id);let latest=null;
@@ -53,12 +54,66 @@ async function cancelTimer(){try{await api('/api/timercancel?ch='+$('tc').value,
 async function saveSchedule(ch){let a=$('son'+ch).value.split(':').map(Number),b=$('sof'+ch).value.split(':').map(Number),en=$('sen'+ch).checked;try{await api(`/api/schedule?ch=${ch}&en=${en?1:0}&on=${a[0]*60+a[1]}&off=${b[0]*60+b[1]}`,{method:'POST'});alert('Jadwal CH'+(ch+1)+' berhasil disimpan');refresh()}catch(e){alert('Gagal menyimpan jadwal: '+e.message)}}
 async function restart(){if(!confirm('Restart ESP32 sekarang?'))return;try{await api('/api/restart',{method:'POST'});alert('ESP32 sedang restart.')}catch(e){}}
 async function resetAll(){if(confirm('Hapus semua konfigurasi dan restart?')){try{await api('/api/reset',{method:'POST'})}catch(e){}}}
-setInterval(refresh,1000);refresh();
+function bytesText(v){return (Number(v||0)/1024).toFixed(1)+' KB'}
+function uptimeText(v){let s=Number(v||0),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);s%=60;return (d?d+'h ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
+async function refreshHealth(){try{let h=await api('/api/health');$('healthStatus').textContent='Perangkat aktif · '+(h.wifiConnected?'Wi-Fi terhubung':'Wi-Fi offline')+' · Blynk '+(h.blynkConnected?'terhubung':'tidak terhubung')+' · Waktu '+h.time.status;$('hUptime').textContent=uptimeText(h.uptimeSeconds);$('hRssi').textContent=h.wifiConnected?h.rssiDbm+' dBm':'Offline';$('hHeap').textContent=bytesText(h.freeHeap);$('hMinHeap').textContent=bytesText(h.minFreeHeap);$('hCpu').textContent=h.cpuMHz+' MHz';$('hAp').textContent=h.apStations+' perangkat';$('hDetails').innerHTML='Chip: <b>'+esc(h.chipModel)+'</b> · Revisi: <b>'+h.chipRevision+'</b><br>Reset terakhir: <b>'+esc(h.resetReason)+'</b><br>Ukuran firmware: <b>'+bytesText(h.sketchSize)+'</b> · Ruang OTA: <b>'+bytesText(h.freeSketchSpace)+'</b><br>PSRAM: <b>'+bytesText(h.psramSize)+'</b><br>Waktu ESP32: <b>'+esc(h.time.localTime||'Belum valid')+'</b> · Status: <b>'+esc(h.time.status)+'</b>';$('hRelays').innerHTML=h.relays.map(r=>'<div style="padding:5px 0;border-bottom:1px solid var(--line)"><b>CH'+(r.channel+1)+'</b> · '+(r.relay?'ON':'OFF')+' · Timer: '+(r.timerActive?(r.timerPaused?'DITAHAN':'AKTIF'):'OFF')+' · Jadwal: '+(r.scheduleActive?'AKTIF':'OFF')+(r.timerActive?' · Sisa '+fmt(r.remainingMs):'')+'</div>').join('');$('hUpdated').textContent='Pembaruan terakhir: '+new Date().toLocaleTimeString('id-ID')}catch(e){$('healthStatus').textContent='Gagal membaca Device Health: '+e.message}}
+setInterval(refresh,1000);setInterval(refreshHealth,5000);refresh();refreshHealth();
 </script></body></html>)HTML";}
 static void sendJson(const String& s){server.send(200,"application/json",s);}
+static const char* resetReasonName(esp_reset_reason_t reason) {
+  switch (reason) {
+    case ESP_RST_POWERON: return "POWERON";
+    case ESP_RST_EXT: return "EXTERNAL_RESET";
+    case ESP_RST_SW: return "SOFTWARE_RESET";
+    case ESP_RST_PANIC: return "PANIC";
+    case ESP_RST_INT_WDT: return "INTERRUPT_WDT";
+    case ESP_RST_TASK_WDT: return "TASK_WDT";
+    case ESP_RST_WDT: return "WATCHDOG";
+    case ESP_RST_DEEPSLEEP: return "DEEP_SLEEP";
+    case ESP_RST_BROWNOUT: return "BROWNOUT";
+    case ESP_RST_SDIO: return "SDIO";
+    default: return "UNKNOWN";
+  }
+}
+static String healthJson() {
+  String j = "{\"schemaVersion\":1,\"uptimeSeconds\":";
+  j += String((uint32_t)(millis() / 1000UL));
+  j += ",\"chipModel\":\"" + String(ESP.getChipModel()) + "\"";
+  j += ",\"chipRevision\":" + String(ESP.getChipRevision());
+  j += ",\"cpuMHz\":" + String(ESP.getCpuFreqMHz());
+  j += ",\"freeHeap\":" + String(ESP.getFreeHeap());
+  j += ",\"minFreeHeap\":" + String(ESP.getMinFreeHeap());
+  j += ",\"heapSize\":" + String(ESP.getHeapSize());
+  j += ",\"psramSize\":" + String(ESP.getPsramSize());
+  j += ",\"sketchSize\":" + String(ESP.getSketchSize());
+  j += ",\"freeSketchSpace\":" + String(ESP.getFreeSketchSpace());
+  const bool wifiUp = wifiManager.connected();
+  j += ",\"wifiConnected\":" + String(wifiUp ? "true" : "false");
+  j += ",\"rssiDbm\":" + String(wifiUp ? WiFi.RSSI() : 0);
+  j += ",\"apStations\":" + String(WiFi.softAPgetStationNum());
+  j += ",\"blynkConnected\":" + String(blynkManager.connected() ? "true" : "false");
+  j += ",\"resetReason\":\"" + String(resetReasonName(esp_reset_reason())) + "\"";
+  j += ",\"time\":" + timeManager.statusJson();
+  j += ",\"relays\":[";
+  for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
+    if (i) j += ",";
+    uint32_t remaining = 0;
+    const bool timerActive = timerSchedule.getTimerStatus(i, remaining);
+    const bool scheduleActive = timerSchedule.getScheduleStatus(i);
+    j += "{\"channel\":" + String(i);
+    j += ",\"relay\":" + String(relay.getRelay(i) ? "true" : "false");
+    j += ",\"timerActive\":" + String(timerActive ? "true" : "false");
+    j += ",\"timerPaused\":" + String(timerSchedule.isTimerPaused(i) ? "true" : "false");
+    j += ",\"remainingMs\":" + String(remaining);
+    j += ",\"scheduleActive\":" + String(scheduleActive ? "true" : "false") + "}";
+  }
+  j += "]}";
+  return j;
+}
 void WebDashboard::begin(){ server.on("/",HTTP_GET,[]{server.send(200,"text/html",page());});
  server.on("/api/state",HTTP_GET,[]{String s="{\"channels\":[";for(int i=0;i<4;i++){if(i)s+=",";uint32_t remaining=0;bool timerActive=timerSchedule.getTimerStatus(i,remaining);ChannelSchedule sc;bool window=false,nextOn=false;uint16_t until=0;bool clockValid=timerSchedule.getScheduleInfo(i,sc,window,until,nextOn);String name=storage.getString((String("chname")+i).c_str(),String("Relay ")+String(i+1));name.replace("\\", "\\\\");name.replace("\"", "\\\"");s+="{\"name\":\""+name+"\",\"relay\":";s+=relay.getRelay(i)?"true":"false";s+=",\"timerActive\":";s+=timerActive?"true":"false";s+=",\"timerPaused\":";s+=timerSchedule.isTimerPaused((uint8_t)i)?"true":"false";s+=",\"remainingMs\":"+String(remaining);s+=",\"scheduleActive\":";s+=sc.enabled?"true":"false";s+=",\"scheduleOn\":"+String(sc.onMinute);s+=",\"scheduleOff\":"+String(sc.offMinute);s+=",\"windowActive\":";s+=window?"true":"false";s+=",\"minutesToChange\":"+String(until);s+=",\"nextOn\":";s+=nextOn?"true":"false";s+=",\"clockValid\":";s+=clockValid?"true":"false";s+="}";}s+="],\"time\":"+timeManager.statusJson()+",\"wifi\":"+wifiManager.statusJson()+",\"blynk\":"+blynkManager.statusJson()+"}";sendJson(s);});
- server.on("/api/channelname",HTTP_POST,[]{int ch=server.arg("ch").toInt();String name=server.arg("name");name.trim();if(ch<0||ch>3||!name.length()||name.length()>20){server.send(400,"application/json","{\"ok\":false,\"error\":\"nama tidak valid (1-20 karakter)\"}");return;}name.replace("\"", "");name.replace("\\", "");storage.putString((String("chname")+ch).c_str(),name);sendJson("{\"ok\":true}");});
+ server.on("/api/health",HTTP_GET,[]{sendJson(healthJson());});
+ server.on("/api/channelname",HTTP_POST,[](){int ch=server.arg("ch").toInt();String name=server.arg("name");name.trim();if(ch<0||ch>3||!name.length()||name.length()>20){server.send(400,"application/json","{\"ok\":false,\"error\":\"nama tidak valid (1-20 karakter)\"}");return;}name.replace("\"", "");name.replace("\\", "");storage.putString((String("chname")+ch).c_str(),name);sendJson("{\"ok\":true}");});
  server.on("/api/relay",HTTP_POST,[]{int c=server.arg("ch").toInt();String raw=server.arg("state");if(c<0||c>=4||(raw!="0"&&raw!="1")){server.send(400,"application/json","{\"ok\":false,\"error\":\"parameter relay tidak valid\"}");return;}relay.setRelay((uint8_t)c,raw=="1",SRC_WEB);sendJson("{\"ok\":true}");});
  server.on("/api/scan",HTTP_GET,[]{sendJson(wifiManager.scanJson());});
  server.on("/api/wifi",HTTP_POST,[]{storage.putString("wifi_ssid",server.arg("ssid"));storage.putString("wifi_pass",server.arg("pass"));sendJson("{\"ok\":true}");});
