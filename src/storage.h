@@ -14,6 +14,8 @@ public:
   bool setRelayVPin(uint8_t ch, uint8_t pin);
   String getString(const char* key, const String& fallback="");
   void putString(const char* key, const String& value);
+  bool getBool(const char* key, bool fallback=false);
+  void putBool(const char* key, bool value);
   ChannelSchedule getSchedule(uint8_t ch);
   void setSchedule(uint8_t ch, const ChannelSchedule& s);
   ChannelTimer getTimer(uint8_t ch);

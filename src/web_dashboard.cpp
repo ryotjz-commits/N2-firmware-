@@ -66,6 +66,44 @@ function activityIcon(category){return ({RELAY:'⚡',TIMER:'◷',JADWAL:'▦',NE
 function activityTime(e){if(e.epoch>0)return new Date(e.epoch*1000).toLocaleString('id-ID');return 'Uptime '+uptimeText(e.uptimeSeconds)}
 async function refreshActivity(){try{let d=await api('/api/events');$('activityStatus').textContent=d.count+' kejadian tersimpan · maksimal 24';$('activityList').innerHTML=d.events.length?d.events.map(e=>`<div class="schedule" style="display:flex;gap:11px;align-items:flex-start"><div style="font-size:20px">${activityIcon(e.category)}</div><div style="min-width:0;flex:1"><div class="schedulehead"><strong>${esc(e.category)}</strong><span class="muted">${esc(activityTime(e))}</span></div><div class="schedinfo" style="margin-top:4px">${esc(e.message)}</div></div></div>`).join(''):'<div class="empty">Belum ada aktivitas yang tercatat.</div>'}catch(e){$('activityStatus').textContent='Gagal membaca riwayat: '+e.message}}
 async function clearActivity(){if(!confirm('Bersihkan riwayat aktivitas? Konfigurasi perangkat tidak akan terhapus.'))return;try{await api('/api/events/clear',{method:'POST'});await refreshActivity()}catch(e){alert('Gagal membersihkan riwayat: '+e.message)}}
+async function downloadBackup(){
+ const status=$('backupStatus');
+ status.textContent='Menyiapkan file backup dari ESP32...';
+ try{
+  const response=await fetch('/api/backup',{method:'GET',cache:'no-store'});
+  if(!response.ok){let message='Server menolak permintaan backup ('+response.status+')';try{const err=await response.json();message=err.error||message}catch(_){}throw new Error(message)}
+  const data=await response.json();
+  if(data.product!=='N2-IOT'||data.schemaVersion!==1||!Array.isArray(data.channels)||data.channels.length!==4)throw new Error('Data backup dari ESP32 tidak lengkap atau formatnya tidak dikenal.');
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const filename='N2-IOT-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+  if(window.showSaveFilePicker){
+   const handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:'Backup konfigurasi N2 IOT',accept:{'application/json':['.json']}}]});
+   const writable=await handle.createWritable();await writable.write(blob);await writable.close();
+   status.textContent='Backup berhasil disimpan ke lokasi yang kamu pilih: '+(handle.name||filename);
+  }else{
+   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+   status.textContent='File backup berhasil dibuat. Browser menyimpannya ke folder Download/Unduhan atau lokasi unduhan yang sudah diatur di browser. Untuk memilih folder, aktifkan opsi “Tanyakan lokasi penyimpanan” pada pengaturan unduhan browser jika tersedia.';
+  }
+ }catch(e){if(e.name==='AbortError'){status.textContent='Penyimpanan backup dibatalkan. Tidak ada konfigurasi yang diubah.';return}status.textContent='Backup gagal: '+e.message;alert('Backup gagal: '+e.message)}
+}
+async function restoreBackup(input){
+ const file=input.files&&input.files[0];if(!file)return;
+ const status=$('backupStatus');
+ try{
+  if(!/\.json$/i.test(file.name)&&file.type!=='application/json')throw new Error('Pilih file backup berformat .json.');
+  if(file.size>65536)throw new Error('Ukuran file terlalu besar (maksimal 64 KB).');
+  const raw=await file.text();const data=JSON.parse(raw);
+  if(data.product!=='N2-IOT'||data.schemaVersion!==1||!Array.isArray(data.channels)||data.channels.length!==4)throw new Error('File bukan backup N2 IOT yang didukung.');
+  if(!confirm('Pulihkan konfigurasi dari '+file.name+'? Konfigurasi tersimpan di ESP32 akan diganti dan perangkat akan restart.'))return;
+  status.textContent='Mengirim konfigurasi ke ESP32...';
+  const response=await fetch('/api/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:raw});
+  let result={};try{result=await response.json()}catch(_){}
+  if(!response.ok||result.ok!==true)throw new Error(result.error||'ESP32 menolak file backup ('+response.status+').');
+  status.textContent='Restore berhasil. ESP32 sedang restart; tunggu perangkat aktif kembali.';
+  alert('Restore berhasil. ESP32 akan restart. Hubungkan kembali dashboard setelah perangkat aktif.');
+ }catch(e){status.textContent='Restore gagal: '+e.message;alert('Restore gagal: '+e.message)}
+ finally{input.value=''}
+}
 setInterval(refresh,1000);setInterval(refreshHealth,5000);setInterval(refreshActivity,7000);refresh();refreshHealth();refreshActivity();loadBlynkMapping();
 </script></body></html>)HTML";}
 static void sendJson(const String& s){server.send(200,"application/json",s);}
@@ -131,7 +169,7 @@ void WebDashboard::begin(){ server.on("/",HTTP_GET,[]{server.send(200,"text/html
    doc["blynkToken"]=storage.getString("blynk_token");
    JsonArray channels=doc.createNestedArray("channels");
    for(uint8_t i=0;i<4;i++){JsonObject c=channels.createNestedObject();c["name"]=storage.getString((String("chname")+i).c_str(),String("Relay ")+String(i+1));c["blynkVpin"]=storage.getRelayVPin(i);ChannelSchedule sc=storage.getSchedule(i);JsonObject sch=c.createNestedObject("schedule");sch["enabled"]=sc.enabled;sch["onMinute"]=sc.onMinute;sch["offMinute"]=sc.offMinute;ChannelTimer t=storage.getTimer(i);uint32_t currentRemaining=0;bool currentActive=timerSchedule.getTimerStatus(i,currentRemaining);JsonObject tim=c.createNestedObject("timer");tim["active"]=currentActive;tim["target"]=t.target;tim["remainingMs"]=currentActive?currentRemaining:0;}
-   String out; serializeJson(doc,out); server.sendHeader("Content-Disposition","attachment; filename=N2-backup.json"); server.send(200,"application/json",out);
+   String out; serializeJson(doc,out); server.sendHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0"); server.sendHeader("Pragma","no-cache"); server.sendHeader("Content-Disposition","attachment; filename=\"N2-IOT-backup.json\""); server.send(200,"application/json",out);
  });
  server.on("/api/restore",HTTP_POST,[]{
    if(!server.hasArg("plain")){server.send(400,"application/json","{\"ok\":false,\"error\":\"file JSON kosong\"}");return;}
@@ -182,7 +220,7 @@ void WebDashboard::begin(){ server.on("/",HTTP_GET,[]{server.send(200,"text/html
      restoredPins[i]=(uint8_t)pin;
    }
    // Semua validasi selesai sebelum menulis NVS: konfigurasi lama tetap utuh bila file tidak valid.
-   storage.putString("wifi_ssid",ssid);storage.putString("wifi_pass",pass);storage.putString("blynk_token",token);
+   storage.putString("wifi_ssid",ssid);storage.putString("wifi_pass",pass);storage.putString("blynk_token",token);storage.putBool("blynk_validated",false);blynkManager.invalidateSavedToken();
    for(uint8_t i=0;i<4;i++){JsonObject c=channels[i];String name=c["name"].as<String>();storage.putString((String("chname")+i).c_str(),name);storage.setRelayVPin(i,restoredPins[i]);JsonObject sc=c["schedule"];ChannelSchedule schedule;schedule.enabled=sc["enabled"]|false;schedule.onMinute=sc["onMinute"].as<uint16_t>();schedule.offMinute=sc["offMinute"].as<uint16_t>();storage.setSchedule(i,schedule);JsonObject tm=c["timer"];ChannelTimer timer;timer.active=tm["active"]|false;timer.target=tm["target"]|false;timer.remainingMs=tm["remainingMs"].as<uint32_t>();storage.setTimer(i,timer);}
    activityLog.add("SYSTEM","Konfigurasi dipulihkan dari file backup");server.send(200,"application/json","{\"ok\":true,\"restart\":true}");server.client().stop();delay(300);ESP.restart();
  });

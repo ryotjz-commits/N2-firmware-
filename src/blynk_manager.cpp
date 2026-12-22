@@ -28,10 +28,14 @@ void BlynkManagerN2::begin() {
   if (activeToken.length()) {
     Blynk.config(activeToken.c_str());
     configured = true;
-    everAuthenticated = true; // Aktifkan retry boot; token tetap diverifikasi server.
+    // Reconnect otomatis hanya diizinkan jika token ini pernah berhasil
+    // diautentikasi. Token baru/salah tidak boleh memicu retry tanpa batas.
+    everAuthenticated = storage.getBool("blynk_validated", false);
     nextRecoveryAttemptAt = 0;
-    state = "menunggu_wifi_boot";
-    Serial.println("[BLYNK] Token tersimpan ditemukan; koneksi otomatis menunggu Wi-Fi.");
+    state = everAuthenticated ? "menunggu_wifi_boot" : "token_perlu_verifikasi";
+    Serial.println(everAuthenticated
+      ? "[BLYNK] Token tervalidasi; koneksi otomatis menunggu Wi-Fi."
+      : "[BLYNK] Token tersimpan belum tervalidasi; tekan Hubungkan Blynk.");
   } else {
     state = "token_kosong";
   }
@@ -42,6 +46,19 @@ uint32_t BlynkManagerN2::recoveryDelay() const {
   static const uint32_t delays[] = {3000UL, 6000UL, 12000UL, 30000UL, 60000UL};
   const uint8_t index = recoveryAttemptCount < 5 ? recoveryAttemptCount : 4;
   return delays[index];
+}
+
+void BlynkManagerN2::invalidateSavedToken() {
+  if (Blynk.connected()) Blynk.disconnect();
+  activeToken = "";
+  configured = false;
+  everAuthenticated = false;
+  connectRequested = false;
+  attemptDone = false;
+  wasConnected = false;
+  recoveryAttemptCount = 0;
+  nextRecoveryAttemptAt = 0;
+  state = "token_perlu_verifikasi";
 }
 
 bool BlynkManagerN2::connectSaved() {
@@ -123,7 +140,7 @@ void BlynkManagerN2::update() {
     state = "menghubungkan";
     const bool ok = Blynk.connect(800);
     if (ok) {
-      everAuthenticated = true;
+      markAuthenticated();
       recoveryAttemptCount = 0;
       state = "terhubung";
     } else {
@@ -169,6 +186,13 @@ void BlynkManagerN2::syncRelay(uint8_t ch, bool state) {
   }
 }
 
+void BlynkManagerN2::markAuthenticated() {
+  everAuthenticated = true;
+  storage.putBool("blynk_validated", true);
+  recoveryAttemptCount = 0;
+  nextRecoveryAttemptAt = 0;
+}
+
 void BlynkManagerN2::connectedSync() {
   Serial.println("[BLYNK] Sinkronisasi status relay CH1-CH4.");
   for (uint8_t i = 0; i < RELAY_COUNT; i++) {
@@ -181,6 +205,7 @@ bool BlynkManagerN2::connected() const {
 }
 
 BLYNK_CONNECTED() {
+  blynkManager.markAuthenticated();
   blynkManager.connectedSync();
   // The APK disables N2 automation if any relay mapping overlaps V4-V23.
   // Do not publish status values that could overwrite a mapped relay datastream.

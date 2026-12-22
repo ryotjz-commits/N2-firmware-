@@ -17,6 +17,8 @@ bool Storage::setRelayVPin(uint8_t ch, uint8_t pin) {
 void Storage::setRelay(uint8_t ch,bool state){ if(ch>=4)return; relayState[ch]=state; char k[8]; snprintf(k,sizeof(k),"r%u",ch); prefs.putBool(k,state); }
 String Storage::getString(const char* key,const String& fallback) { return prefs.getString(key,fallback); }
 void Storage::putString(const char* key,const String& value){ prefs.putString(key,value); }
+bool Storage::getBool(const char* key,bool fallback){ return prefs.getBool(key,fallback); }
+void Storage::putBool(const char* key,bool value){ prefs.putBool(key,value); }
 ChannelSchedule Storage::getSchedule(uint8_t ch) { ChannelSchedule s; if(ch>=4)return s; char k[12]; snprintf(k,sizeof(k),"se%u",ch); s.enabled=prefs.getBool(k,false); snprintf(k,sizeof(k),"son%u",ch); s.onMinute=prefs.getUShort(k,0); snprintf(k,sizeof(k),"sof%u",ch); s.offMinute=prefs.getUShort(k,0); return s; }
 void Storage::setSchedule(uint8_t ch,const ChannelSchedule& s){ if(ch>=4)return; char k[12]; snprintf(k,sizeof(k),"se%u",ch); prefs.putBool(k,s.enabled); snprintf(k,sizeof(k),"son%u",ch); prefs.putUShort(k,s.onMinute); snprintf(k,sizeof(k),"sof%u",ch); prefs.putUShort(k,s.offMinute); }
 ChannelTimer Storage::getTimer(uint8_t ch) { ChannelTimer t; if(ch>=4)return t; char k[12]; snprintf(k,sizeof(k),"ta%u",ch); t.active=prefs.getBool(k,false); snprintf(k,sizeof(k),"tt%u",ch); t.target=prefs.getBool(k,false); snprintf(k,sizeof(k),"tr%u",ch); t.remainingMs=prefs.getUInt(k,0); return t; }

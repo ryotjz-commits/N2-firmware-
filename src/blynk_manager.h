@@ -5,9 +5,11 @@ public:
   void begin();
   void update();
   bool connectSaved();                // true jika permintaan diterima
+  void invalidateSavedToken();
   String statusJson() const;
   void syncRelay(uint8_t ch, bool state);
   void connectedSync();
+  void markAuthenticated();
   bool connected() const;
 private:
   bool connectRequested = false;
