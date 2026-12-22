@@ -11,6 +11,14 @@
 
 BlynkManagerN2 blynkManager;
 
+static bool n2AutomationPinConflict() {
+  for (uint8_t ch = 0; ch < RELAY_COUNT; ++ch) {
+    const uint8_t pin = storage.getRelayVPin(ch);
+    if (pin >= 4 && pin <= 23) return true;
+  }
+  return false;
+}
+
 // Token hanya dibaca saat tombol Hubungkan ditekan, bukan setiap putaran loop.
 void BlynkManagerN2::begin() {
   // Pulihkan token dari Preferences saat boot. Token tersimpan dianggap pernah
@@ -64,9 +72,10 @@ void BlynkManagerN2::update() {
     everAuthenticated = true;
     recoveryAttemptCount = 0;
     static uint32_t lastAutomationPublish = 0;
-    if ((uint32_t)(millis() - lastAutomationPublish) >= 10000UL) {
+    if (!n2AutomationPinConflict() &&
+        (uint32_t)(millis() - lastAutomationPublish) >= 10000UL) {
       lastAutomationPublish = millis();
-      for (uint8_t i = 0; i < 4; ++i) {
+      for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
         ChannelSchedule schedule = storage.getSchedule(i);
         uint32_t remaining = 0;
         bool timerActive = timerSchedule.getTimerStatus(i, remaining);
@@ -155,15 +164,15 @@ String BlynkManagerN2::statusJson() const {
 }
 
 void BlynkManagerN2::syncRelay(uint8_t ch, bool state) {
-  if (ch < 4 && Blynk.connected()) {
-    Blynk.virtualWrite(BLYNK_VPINS[ch], state ? 1 : 0);
+  if (ch < RELAY_COUNT && Blynk.connected()) {
+    Blynk.virtualWrite(storage.getRelayVPin(ch), state ? 1 : 0);
   }
 }
 
 void BlynkManagerN2::connectedSync() {
   Serial.println("[BLYNK] Sinkronisasi status relay CH1-CH4.");
-  for (uint8_t i = 0; i < 4; i++) {
-    Blynk.virtualWrite(BLYNK_VPINS[i], relay.getRelay(i) ? 1 : 0);
+  for (uint8_t i = 0; i < RELAY_COUNT; i++) {
+    Blynk.virtualWrite(storage.getRelayVPin(i), relay.getRelay(i) ? 1 : 0);
   }
 }
 
@@ -173,8 +182,11 @@ bool BlynkManagerN2::connected() const {
 
 BLYNK_CONNECTED() {
   blynkManager.connectedSync();
+  // The APK disables N2 automation if any relay mapping overlaps V4-V23.
+  // Do not publish status values that could overwrite a mapped relay datastream.
+  if (n2AutomationPinConflict()) return;
   // Publish persisted automation state after every reconnect.
-  for (uint8_t i = 0; i < 4; ++i) {
+  for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
     ChannelSchedule schedule = storage.getSchedule(i);
     uint32_t remaining = 0;
     bool timerActive = timerSchedule.getTimerStatus(i, remaining);
@@ -189,62 +201,73 @@ BLYNK_CONNECTED() {
   }
 }
 
-// Timer command datastream V4-V7 (String): ON,minutes | OFF,minutes | CANCEL
+// Dynamic dispatch follows the same per-device Virtual Pin mapping stored by N2.
+// Relay mapping takes priority. If a relay uses V4-V23, the APK's N2 automation
+// guard disables timer/schedule controls for that device to avoid a pin collision.
 static void handleTimerCommand(uint8_t ch, const String& raw) {
+  if (ch >= RELAY_COUNT) return;
   String command = raw;
   command.trim();
   command.toUpperCase();
   if (command == "CANCEL") {
-    activityLog.add("TIMER", String("Timer CH")+String(ch+1)+" dibatalkan melalui Blynk");
+    activityLog.add("TIMER", String("Timer CH") + String(ch + 1) + " dibatalkan melalui Blynk");
     timerSchedule.cancelTimer(ch);
     return;
   }
-  int comma = command.indexOf(',');
+  const int comma = command.indexOf(',');
   if (comma <= 0) return;
-  String target = command.substring(0, comma);
+  const String target = command.substring(0, comma);
   const long minutes = command.substring(comma + 1).toInt();
-  if (minutes < 1 || minutes > 10080) return; // 1 minute through 7 days
+  if (minutes < 1 || minutes > 10080) return;
   if (target != "ON" && target != "OFF") return;
   timerSchedule.startTimer(ch, target == "ON", (uint32_t)minutes * 60000UL);
 }
 
-BLYNK_WRITE(V4) { handleTimerCommand(0, param.asStr()); }
-BLYNK_WRITE(V5) { handleTimerCommand(1, param.asStr()); }
-BLYNK_WRITE(V6) { handleTimerCommand(2, param.asStr()); }
-BLYNK_WRITE(V7) { handleTimerCommand(3, param.asStr()); }
-
-// Schedule: V8-V11 = ON minute (0..1439), V12-V15 = OFF minute (0..1439).
-// V16-V19 accepts schedule enable (0/1). V20-V23 report CSV status:
-// scheduleEnabled,timerActive,remainingSeconds,timerTarget(1=ON),onMinute,offMinute
 static void setScheduleEnabled(uint8_t ch, int enabled) {
+  if (ch >= RELAY_COUNT) return;
   ChannelSchedule schedule = storage.getSchedule(ch);
   timerSchedule.setSchedule(ch, enabled != 0, schedule.onMinute, schedule.offMinute);
 }
-BLYNK_WRITE(V8)  { ChannelSchedule s=storage.getSchedule(0); timerSchedule.setSchedule(0,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V9)  { ChannelSchedule s=storage.getSchedule(1); timerSchedule.setSchedule(1,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V10) { ChannelSchedule s=storage.getSchedule(2); timerSchedule.setSchedule(2,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V11) { ChannelSchedule s=storage.getSchedule(3); timerSchedule.setSchedule(3,s.enabled,constrain(param.asInt(),0,1439),s.offMinute); }
-BLYNK_WRITE(V12) { ChannelSchedule s=storage.getSchedule(0); timerSchedule.setSchedule(0,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V13) { ChannelSchedule s=storage.getSchedule(1); timerSchedule.setSchedule(1,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V14) { ChannelSchedule s=storage.getSchedule(2); timerSchedule.setSchedule(2,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V15) { ChannelSchedule s=storage.getSchedule(3); timerSchedule.setSchedule(3,s.enabled,s.onMinute,constrain(param.asInt(),0,1439)); }
-BLYNK_WRITE(V16) { setScheduleEnabled(0, param.asInt()); }
-BLYNK_WRITE(V17) { setScheduleEnabled(1, param.asInt()); }
-BLYNK_WRITE(V18) { setScheduleEnabled(2, param.asInt()); }
-BLYNK_WRITE(V19) { setScheduleEnabled(3, param.asInt()); }
-// CH1 = V0
-BLYNK_WRITE(V0) {
-  relay.setRelay(0, param.asInt() != 0, SRC_BLYNK);
-}
-// CH2 = V1
-BLYNK_WRITE(V1) {
-  relay.setRelay(1, param.asInt() != 0, SRC_BLYNK);
-}
-// CH3 = V2
-BLYNK_WRITE(V2) {
-  relay.setRelay(2, param.asInt() != 0, SRC_BLYNK);
-}
-// CH4 = V3
-BLYNK_WRITE(V3) {
-  relay.setRelay(3, param.asInt() != 0, SRC_BLYNK);
+
+// One default handler is intentional: relay Virtual Pins are configurable (V0..V255),
+// so fixed BLYNK_WRITE(Vx) handlers would steal some valid relay mappings.
+BLYNK_WRITE_DEFAULT() {
+  const int incomingPin = request.pin;
+
+  // 1) Relay mapping first, matching the Android APK's channel order.
+  for (uint8_t ch = 0; ch < RELAY_COUNT; ++ch) {
+    if (incomingPin == storage.getRelayVPin(ch)) {
+      relay.setRelay(ch, param.asInt() != 0, SRC_BLYNK);
+      return;
+    }
+  }
+
+  // 2) N2 automation datastreams. The APK disables its automation UI on any
+  // relay overlap with V4-V23; mirror that guard here to prevent pin collisions.
+  if (n2AutomationPinConflict()) return;
+  if (incomingPin >= 4 && incomingPin <= 7) {
+    handleTimerCommand((uint8_t)(incomingPin - 4), String(param.asStr()));
+    return;
+  }
+  if (incomingPin >= 8 && incomingPin <= 11) {
+    const uint8_t ch = (uint8_t)(incomingPin - 8);
+    ChannelSchedule schedule = storage.getSchedule(ch);
+    timerSchedule.setSchedule(ch, schedule.enabled,
+                              (uint16_t)constrain(param.asInt(), 0, 1439),
+                              schedule.offMinute);
+    return;
+  }
+  if (incomingPin >= 12 && incomingPin <= 15) {
+    const uint8_t ch = (uint8_t)(incomingPin - 12);
+    ChannelSchedule schedule = storage.getSchedule(ch);
+    timerSchedule.setSchedule(ch, schedule.enabled, schedule.onMinute,
+                              (uint16_t)constrain(param.asInt(), 0, 1439));
+    return;
+  }
+  if (incomingPin >= 16 && incomingPin <= 19) {
+    setScheduleEnabled((uint8_t)(incomingPin - 16), param.asInt());
+    return;
+  }
+
+  // V20-V23 are firmware-to-cloud status datastreams; all other pins are ignored.
 }

@@ -2,6 +2,18 @@
 Storage storage;
 void Storage::begin(){ prefs.begin("n2iot", false); for(uint8_t i=0;i<4;i++){ char k[8]; snprintf(k,sizeof(k),"r%u",i); relayState[i]=prefs.getBool(k,false); } }
 bool Storage::getRelay(uint8_t ch) const { return ch<4 ? relayState[ch] : false; }
+uint8_t Storage::getRelayVPin(uint8_t ch) {
+  if (ch >= 4) return 0;
+  char key[8];
+  snprintf(key, sizeof(key), "rv%u", ch);
+  return prefs.getUChar(key, ch); // Backward-compatible defaults V0, V1, V2, V3.
+}
+bool Storage::setRelayVPin(uint8_t ch, uint8_t pin) {
+  if (ch >= 4) return false;
+  char key[8];
+  snprintf(key, sizeof(key), "rv%u", ch);
+  return prefs.putUChar(key, pin) > 0;
+}
 void Storage::setRelay(uint8_t ch,bool state){ if(ch>=4)return; relayState[ch]=state; char k[8]; snprintf(k,sizeof(k),"r%u",ch); prefs.putBool(k,state); }
 String Storage::getString(const char* key,const String& fallback) { return prefs.getString(key,fallback); }
 void Storage::putString(const char* key,const String& value){ prefs.putString(key,value); }

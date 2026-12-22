@@ -10,6 +10,8 @@ public:
   void begin();
   bool getRelay(uint8_t ch) const;
   void setRelay(uint8_t ch, bool state);
+  uint8_t getRelayVPin(uint8_t ch);
+  bool setRelayVPin(uint8_t ch, uint8_t pin);
   String getString(const char* key, const String& fallback="");
   void putString(const char* key, const String& value);
   ChannelSchedule getSchedule(uint8_t ch);
