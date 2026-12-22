@@ -124,3 +124,11 @@ Catatan keamanan dan batasan yang masih perlu diketahui:
 - Saat boot, ESP32 tetap menyalakan SoftAP lokal lalu membaca SSID/password tersimpan dan memulai koneksi STA otomatis. Jika router belum tersedia, percobaan diulang dengan backoff hingga maksimal 60 detik.
 - Saat boot, token Blynk tersimpan dimuat kembali dan dikonfigurasi. Setelah Wi-Fi tersambung, perangkat mencoba login Blynk otomatis dan mengulang dengan backoff jika server/token belum dapat dijangkau.
 - Pemilih channel pada tab Timer mempertahankan pilihan pengguna selama dashboard melakukan refresh status berkala; pilihan CH2–CH4 tidak lagi kembali ke CH1.
+
+## N2 Device Health Center V1
+- Dashboard tab **Sistem** menampilkan panel Device Health Center.
+- Data diperbarui setiap 5 detik melalui endpoint lokal `GET /api/health`.
+- Metrik: uptime, model/revisi chip, frekuensi CPU, free heap, minimum free heap, total heap, PSRAM, ukuran sketch, ruang sketch/OTA, Wi-Fi RSSI, jumlah klien SoftAP, status Blynk, status waktu, dan alasan reset terakhir.
+- Status empat relay, timer (termasuk status ditahan dan sisa waktu), serta jadwal ditampilkan sebagai snapshot diagnostik.
+- Fitur ini bersifat read-only dan tidak mengubah relay, timer, schedule, koneksi, atau konfigurasi perangkat.
+- V1 belum menyimpan riwayat gangguan secara permanen; data reset reason menunjukkan alasan reset terakhir yang dilaporkan ESP32.
