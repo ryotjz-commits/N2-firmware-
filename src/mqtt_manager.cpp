@@ -61,6 +61,8 @@ bool MqttManagerN2::saveConfig(const String& id, const String& user, const Strin
   // CA is optional in the dashboard: use the bundled trusted root when blank.
   String caToSave = ca;
   if (!caToSave.length()) caToSave = String(EMQX_CA_CERT);
+  // Raw-string CA bundle contains a leading newline; normalize before PEM checks.
+  caToSave.trim();
   if (!caToSave.startsWith("-----BEGIN CERTIFICATE-----") ||
       caToSave.indexOf("-----END CERTIFICATE-----") < 0) return false;
   for (size_t i = 0; i < id.length(); ++i) {
