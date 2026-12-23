@@ -59,6 +59,6 @@ If Wi-Fi/Internet is unavailable, the MQTT client disconnects and the local ESP3
 1. PubSubClient publishes at QoS 0 (its publish API does not provide QoS 1). Subscribe is QoS 0. Do not assume QoS 1 delivery guarantees in this V1.
 2. CA PEM is mandatory. TLS verification is enabled; there is no `setInsecure()` fallback.
 3. ESP32 Preferences/NVS stores MQTT credentials. This firmware does not enable ESP-IDF NVS flash encryption; protect physical access and use unique device passwords.
-4. The local dashboard API currently exposes MQTT configuration endpoints but the visual settings form and dashboard authentication are not yet added. Do not expose the local dashboard to an untrusted network.
+4. The local dashboard includes a visual MQTT settings form and status display. Dashboard authentication is not implemented; do not expose the local dashboard to an untrusted network.
 5. The Android APK MQTT engine is not part of this firmware patch. APK integration follows after ESP1 passes the MQTTX round-trip test.
 6. MQTT broker hostname is stored in a persistent global String because PubSubClient retains the pointer passed to setServer(). Compile and hardware-test this revision before flashing. Test ESP1 first, then provision ESP2–ESP4 with their own IDs and credentials.
