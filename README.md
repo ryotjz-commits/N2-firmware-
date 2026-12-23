@@ -169,3 +169,13 @@ Status autentikasi Blynk yang pernah berhasil kini disimpan persisten pada Prefe
 - Backup JSON kini menyertakan konfigurasi MQTT (device ID, host, port, username, password, CA). Restore tetap menerima backup schema V1 lama tanpa objek MQTT; konfigurasi MQTT divalidasi sebelum penulisan NVS.
 - Dokumen JSON besar memakai alokasi dinamis agar tidak menempatkan buffer 8 KB pada stack handler WebServer.
 - Validasi kompilasi Arduino dan hardware tetap wajib dilakukan. Lingkungan audit ini tidak memiliki Arduino CLI/PlatformIO, sehingga paket tidak dinyatakan compile-tested.
+
+
+## Stability hardening r3 (24 Dec 2026)
+- Dashboard HTML halaman utama dicache di satu `String` statis dan dikembalikan sebagai referensi konstan, sehingga request berulang tidak membuat salinan HTML besar.
+- Endpoint `/api/state` dan `/api/health` menggunakan kapasitas `String` yang di-reserve dan penambahan fragmen terpisah; menghindari rangkaian temporary `String`/realloc saat polling. Nama channel di-escape untuk JSON.
+- Riwayat `/api/events` menyiapkan kapasitas output dan menghindari beberapa concatenation sementara.
+- JSON hasil scan Wi-Fi menyiapkan kapasitas sesuai jumlah jaringan.
+- Polling dashboard dikurangi dari 2 detik menjadi 5 detik; health dari 10 menjadi 15 detik; activity dari 20 menjadi 30 detik. Kontrak endpoint dan nama field tidak berubah.
+- Backtrace ELF yang cocok dengan firmware menunjukkan crash terdeteksi saat `String::concat/realloc` pada handler `/api/state`, dan kemudian heap yang telah rusak terdeteksi saat pengiriman respons jaringan. Ini mengarahkan hardening ke alokasi String/dashboard, tetapi tidak membuktikan bahwa handler tersebut adalah titik awal korupsi heap.
+- Paket ini belum compile-tested di sesi ini karena Arduino CLI/ESP32 toolchain tidak tersedia. Wajib jalankan GitHub Actions dan uji perangkat sebelum dipakai mengendalikan beban.
