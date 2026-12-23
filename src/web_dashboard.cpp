@@ -496,6 +496,21 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
       <div id="blynkStatus" class="muted" style="margin-top:12px">Status Blynk belum dibaca.</div>
     </div>
     <div class="panel">
+      <h3>MQTT EMQX · Dual Communication</h3>
+      <p class="muted">MQTT berjalan berdampingan dengan Blynk. Jika internet/broker offline, relay, timer, jadwal, tombol fisik, dan dashboard lokal tetap berjalan.</p>
+      <div class="formgrid">
+        <div><label for="mqttDevice">Device ID</label><select id="mqttDevice"><option value="esp1">esp1</option><option value="esp2">esp2</option><option value="esp3">esp3</option><option value="esp4">esp4</option></select></div>
+        <div><label for="mqttPort">Port TLS</label><input id="mqttPort" type="number" min="1" max="65535" value="8883"></div>
+      </div>
+      <label for="mqttHost">Broker Host</label><input id="mqttHost" value="zfff819f.aka.ap-southeast-1.emqxsl.com" autocomplete="off">
+      <label for="mqttUser">Username EMQX perangkat</label><input id="mqttUser" placeholder="contoh: novia_esp1" autocomplete="username">
+      <label for="mqttPass">Password EMQX perangkat</label><input id="mqttPass" type="password" placeholder="Masukkan password user perangkat" autocomplete="new-password">
+      <details style="margin-top:12px"><summary class="muted">Sertifikat CA (opsional)</summary><p class="muted">Kosongkan untuk memakai DigiCert Global Root G2 bawaan firmware.</p><textarea id="mqttCa" rows="5" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:12px monospace" placeholder="-----BEGIN CERTIFICATE-----"></textarea></details>
+      <div class="btnrow"><button class="btn" onclick="loadMqttStatus()">Muat Status MQTT</button><button class="btn primary" onclick="saveMqtt()">Simpan Konfigurasi MQTT</button></div>
+      <div id="mqttStatus" class="muted" style="margin-top:12px">Status MQTT belum dibaca.</div>
+      <div class="notice warn" style="margin-top:10px">Gunakan username/password khusus perangkat (mis. novia_esp1), bukan akun aplikasi novia_app. Jangan bagikan password.</div>
+    </div>
+    <div class="panel">
       <h3>Mapping Virtual Pin Relay</h3>
       <p class="muted">Samakan persis dengan Virtual Pin CH1–CH4 di aplikasi Novia Home. V4–V23 juga dipakai timer/jadwal N2. Jika salah satu pin rentang ini dipakai relay, APK otomatis menonaktifkan panel otomatisasi untuk perangkat tersebut.</p>
       <div class="formgrid">
@@ -561,10 +576,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
 const $=id=>document.getElementById(id);
 let latest=null,toastTimer=null;
 function notify(msg,err=false){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3000)}
-async function api(u,o){const r=await fetch(u,o);let d=await r.json();if(!r.ok)throw new Error(d.error||'Permintaan gagal');return d}
-function setTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('n2iot-theme',t);$('themeBtn').textContent=t==='dark'?'☀':'☾';const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#090e1a':'#f4f7fb'}
+async function api(u,o){const r=await fetch(u,o);let d={};try{d=await r.json()}catch(_){throw new Error('Respons ESP32 bukan JSON yang valid ('+r.status+').')}if(!r.ok)throw new Error(d.error||'Permintaan gagal ('+r.status+')');return d}
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('n2iot-theme',t)}catch(_){}const b=$('themeBtn');if(b)b.textContent=t==='dark'?'☀':'☾';const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#090e1a':'#f4f7fb'}
 function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
-setTheme(localStorage.getItem('n2iot-theme')||'dark');
+let savedTheme='dark';try{savedTheme=localStorage.getItem('n2iot-theme')||'dark'}catch(_){}setTheme(savedTheme);
 function toggleWifiPassword(){const field=$('pass'),button=$('wifiPassToggle');const show=field.type==='password';field.type=show?'text':'password';button.textContent=show?'Sembunyi':'Lihat';button.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');button.setAttribute('aria-pressed',show?'true':'false')}
 function showPage(p,btn){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='page-'+p));document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.page===p));window.scrollTo({top:0,behavior:'smooth'})}
 function fmt(ms){let s=Math.ceil(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return h>0?[h,m,r].map(x=>String(x).padStart(2,'0')).join(':'):[m,r].map(x=>String(x).padStart(2,'0')).join(':')}
@@ -592,6 +607,8 @@ async function cancelTimer(){try{await api('/api/timercancel?ch='+$('tc').value,
 async function saveSchedule(ch){let a=$('son'+ch).value.split(':').map(Number),b=$('sof'+ch).value.split(':').map(Number),en=$('sen'+ch).checked;try{await api(`/api/schedule?ch=${ch}&en=${en?1:0}&on=${a[0]*60+a[1]}&off=${b[0]*60+b[1]}`,{method:'POST'});notify('Jadwal CH'+(ch+1)+' disimpan');refresh()}catch(e){notify('Gagal menyimpan jadwal: '+e.message,true)}}
 async function restart(){if(!confirm('Restart ESP32 sekarang?'))return;try{await api('/api/restart',{method:'POST'});notify('ESP32 sedang restart...')}catch(e){}}
 async function resetAll(){if(confirm('Hapus semua konfigurasi dan restart?')){try{await api('/api/reset',{method:'POST'})}catch(e){}}}
+async function loadMqttStatus(){try{const d=await api('/api/mqtt/status');$('mqttStatus').textContent='MQTT '+(d.configured?'terkonfigurasi':'belum lengkap')+' · '+(d.connected?'TERHUBUNG':'belum terhubung')+' · '+d.state+' · Device '+(d.deviceId||'-');if(d.deviceId&&/^esp[1-4]$/.test(d.deviceId))$('mqttDevice').value=d.deviceId}catch(e){$('mqttStatus').textContent='Gagal membaca MQTT: '+e.message}}
+async function saveMqtt(){const deviceId=$('mqttDevice').value,username=$('mqttUser').value.trim(),password=$('mqttPass').value,host=$('mqttHost').value.trim(),port=$('mqttPort').value,caCertificate=$('mqttCa').value.trim();if(!username||!password){notify('Username dan password MQTT wajib diisi',true);return}if(!host||!/^\d+$/.test(port)||Number(port)<1||Number(port)>65535){notify('Host atau port MQTT tidak valid',true);return}try{await api('/api/mqtt/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({deviceId,username,password,host,port,caCertificate})});$('mqttPass').value='';notify('Konfigurasi MQTT tersimpan. ESP32 akan mencoba terhubung saat Wi-Fi tersedia.');await loadMqttStatus()}catch(e){notify('Gagal menyimpan MQTT: '+e.message,true)}}
 function bytesText(v){return (Number(v||0)/1024).toFixed(1)+' KB'}
 function uptimeText(v){let s=Number(v||0),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);s%=60;return (d?d+'h ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
 async function refreshHealth(){try{let h=await api('/api/health');$('healthStatus').textContent='Perangkat aktif · '+(h.wifiConnected?'Wi-Fi terhubung':'Wi-Fi offline')+' · Blynk '+(h.blynkConnected?'terhubung':'tidak terhubung')+' · Waktu '+h.time.status;$('hUptime').textContent=uptimeText(h.uptimeSeconds);$('hRssi').textContent=h.wifiConnected?h.rssiDbm+' dBm':'Offline';$('hHeap').textContent=bytesText(h.freeHeap);$('hMinHeap').textContent=bytesText(h.minFreeHeap);$('hCpu').textContent=h.cpuMHz+' MHz';$('hAp').textContent=h.apStations+' perangkat';$('hDetails').innerHTML='Chip: <b>'+esc(h.chipModel)+'</b> · Revisi: <b>'+h.chipRevision+'</b><br>Reset terakhir: <b>'+esc(h.resetReason)+'</b><br>Ukuran firmware: <b>'+bytesText(h.sketchSize)+'</b> · Ruang OTA: <b>'+bytesText(h.freeSketchSpace)+'</b><br>PSRAM: <b>'+bytesText(h.psramSize)+'</b><br>Waktu ESP32: <b>'+esc(h.time.localTime||'Belum valid')+'</b> · Status: <b>'+esc(h.time.status)+'</b>';$('hRelays').innerHTML=h.relays.map(r=>'<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>CH'+(r.channel+1)+'</b> · '+(r.relay?'ON':'OFF')+' · Timer: '+(r.timerActive?(r.timerPaused?'DITAHAN':'AKTIF'):'OFF')+' · Jadwal: '+(r.scheduleActive?'AKTIF':'OFF')+(r.timerActive?' · Sisa '+fmt(r.remainingMs):'')+'</div>').join('');$('hUpdated').textContent='Pembaruan terakhir: '+new Date().toLocaleTimeString('id-ID')}catch(e){$('healthStatus').textContent='Gagal membaca Device Health: '+e.message}}
@@ -639,7 +656,7 @@ async function restoreBackup(input){
  finally{input.value=''}
 }
 setInterval(refresh,1000);setInterval(refreshHealth,5000);setInterval(refreshActivity,7000);
-refresh();refreshHealth();refreshActivity();loadBlynkMapping();
+refresh();refreshHealth();refreshActivity();loadBlynkMapping();loadMqttStatus();
 </script>
 </body>
 </html>)HTML";
@@ -701,7 +718,7 @@ static String healthJson() {
 }
 
 void WebDashboard::begin() {
-  server.on("/", HTTP_GET, [] { server.send(200, "text/html", page()); });
+  server.on("/", HTTP_GET, [] { server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"); server.sendHeader("Pragma", "no-cache"); server.send(200, "text/html; charset=utf-8", page()); });
   server.on("/api/state", HTTP_GET, [] {
     String s = "{\"channels\":[";
     for (int i = 0; i < 4; i++) {

@@ -57,7 +57,12 @@ void MqttManagerN2::begin() {
 bool MqttManagerN2::saveConfig(const String& id, const String& user, const String& pass,
                                const String& ca, const String& host, uint16_t port) {
   if (!id.length() || id.length() > 24 || !user.length() || !pass.length() ||
-      !ca.startsWith("-----BEGIN CERTIFICATE-----") || !host.length() || !port) return false;
+      !host.length() || !port) return false;
+  // CA is optional in the dashboard: use the bundled trusted root when blank.
+  String caToSave = ca;
+  if (!caToSave.length()) caToSave = String(EMQX_CA_CERT);
+  if (!caToSave.startsWith("-----BEGIN CERTIFICATE-----") ||
+      caToSave.indexOf("-----END CERTIFICATE-----") < 0) return false;
   for (size_t i = 0; i < id.length(); ++i) {
     char c = id[i];
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
@@ -65,7 +70,7 @@ bool MqttManagerN2::saveConfig(const String& id, const String& user, const Strin
   storage.putString("mqtt_device", id);
   storage.putString("mqtt_user", user);
   storage.putString("mqtt_pass", pass);
-  storage.putString("mqtt_ca", ca);
+  storage.putString("mqtt_ca", caToSave);
   storage.putString("mqtt_host", host);
   storage.putString("mqtt_port", String(port));
   deviceId = id;
