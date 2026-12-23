@@ -32,6 +32,9 @@ jobs:
       - name: Install ArduinoJson library
         run: arduino-cli lib install ArduinoJson
 
+      - name: Install PubSubClient library
+        run: arduino-cli lib install PubSubClient
+
       - name: Prepare Arduino sketch folder
         shell: bash
         run: |
