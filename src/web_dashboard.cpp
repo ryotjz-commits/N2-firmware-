@@ -481,7 +481,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
   <section class="page" id="page-system">
     <div class="pagehead">
       <h2>Pengaturan Sistem</h2>
-      <p>Konfigurasi Blynk, mapping pin, backup, dan pemeliharaan perangkat.</p>
+      <p>Konfigurasi MQTT, backup, dan pemeliharaan perangkat. Konfigurasi Blynk lama hanya dipertahankan untuk kompatibilitas backup.</p>
     </div>
     <div class="panel">
       <h3>Nama Channel Relay</h3>
@@ -501,7 +501,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
     </div>
     <div class="panel">
       <h3>MQTT EMQX · Dual Communication</h3>
-      <p class="muted">MQTT berjalan berdampingan dengan Blynk. Jika internet/broker offline, relay, timer, jadwal, tombol fisik, dan dashboard lokal tetap berjalan.</p>
+      <p class="muted">MQTT adalah jalur kontrol cloud utama. Jika router/broker offline, relay, timer, jadwal, tombol fisik, dan dashboard AP lokal tetap berjalan langsung.</p>
       <div class="formgrid">
         <div><label for="mqttDevice">Device ID</label><select id="mqttDevice"><option value="esp1">esp1</option><option value="esp2">esp2</option><option value="esp3">esp3</option><option value="esp4">esp4</option></select></div>
         <div><label for="mqttPort">Port TLS</label><input id="mqttPort" type="number" min="1" max="65535" value="8883"></div>

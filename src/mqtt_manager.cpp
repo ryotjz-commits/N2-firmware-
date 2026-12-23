@@ -7,6 +7,7 @@
 #include "wifi_manager.h"
 #include "relay.h"
 #include "activity_log.h"
+#include "timer_schedule.h"
 #include "emqx_ca.h"
 
 namespace {
@@ -106,6 +107,7 @@ void MqttManagerN2::connectIfReady() {
     String payload; serializeJson(doc, payload);
     mqttClient.publish(statusTopic.c_str(), payload.c_str(), true);
     publishRelayState();
+    publishAutomationState();
     activityLog.add("MQTT", "Terhubung ke EMQX");
     Serial.println("[MQTT] Connected; subscribed " + commandTopic);
   } else {
@@ -116,25 +118,108 @@ void MqttManagerN2::connectIfReady() {
   }
 }
 
-void MqttManagerN2::onMessage(char* topic, uint8_t* payload, unsigned int length) {
-  String receivedTopic(topic);
-  String expected = "novia/" + deviceId + "/cmd/relay";
-  if (receivedTopic != expected || length == 0 || length > 512) return;
+void MqttManagerN2::publishAck(const String& requestId, bool ok, const String& message) {
+  if (!mqttClient.connected() || !requestId.length()) return;
   StaticJsonDocument<256> doc;
-  DeserializationError error = deserializeJson(doc, payload, length);
-  if (error) { Serial.println("[MQTT] Invalid relay JSON"); return; }
-  bool changed = false;
+  doc["requestId"] = requestId;
+  doc["ok"] = ok;
+  doc["message"] = message;
+  doc["device"] = deviceId;
+  String payload; serializeJson(doc, payload);
+  String topic = "novia/" + deviceId + "/state/ack";
+  mqttClient.publish(topic.c_str(), payload.c_str(), false);
+}
+
+void MqttManagerN2::publishAutomationState() {
+  if (!mqttClient.connected()) return;
+  StaticJsonDocument<768> doc;
+  doc["device"] = deviceId;
+  JsonArray channels = doc.createNestedArray("channels");
   for (uint8_t i = 0; i < 4; ++i) {
-    const char* key = i == 0 ? "ch1" : i == 1 ? "ch2" : i == 2 ? "ch3" : "ch4";
-    if (!doc[key].is<int>() && !doc[key].is<bool>()) continue;
-    int value = doc[key].is<bool>() ? (doc[key].as<bool>() ? 1 : 0) : doc[key].as<int>();
-    if (value == 0 || value == 1) {
-      bool before = relay.getRelay(i);
-      relay.setRelay(i, value == 1, SRC_MQTT);
-      changed |= before != relay.getRelay(i);
-    }
+    JsonObject c = channels.createNestedObject();
+    c["channel"] = i + 1;
+    uint32_t remaining = 0;
+    c["timerActive"] = timerSchedule.getTimerStatus(i, remaining);
+    c["remainingMs"] = remaining;
+    c["timerPaused"] = timerSchedule.isTimerPaused(i);
+    ChannelSchedule schedule;
+    bool windowActive = false, nextOn = false;
+    uint16_t minutesToChange = 0;
+    timerSchedule.getScheduleInfo(i, schedule, windowActive, minutesToChange, nextOn);
+    c["scheduleEnabled"] = schedule.enabled;
+    c["scheduleOn"] = schedule.onMinute;
+    c["scheduleOff"] = schedule.offMinute;
+    c["windowActive"] = windowActive;
   }
-  if (changed) Serial.println("[MQTT] Relay command applied");
+  String payload; serializeJson(doc, payload);
+  String topic = "novia/" + deviceId + "/state/automation";
+  mqttClient.publish(topic.c_str(), payload.c_str(), true);
+}
+
+void MqttManagerN2::onMessage(char* topic, uint8_t* payload, unsigned int length) {
+  if (!topic || !payload || length == 0 || length > 768) return;
+  String receivedTopic(topic);
+  const String prefix = "novia/" + deviceId + "/cmd/";
+  if (!receivedTopic.startsWith(prefix)) return;
+  StaticJsonDocument<512> doc;
+  DeserializationError error = deserializeJson(doc, payload, length);
+  if (error) { Serial.println("[MQTT] Invalid command JSON"); return; }
+  String requestId = doc["requestId"] | "";
+  const String action = receivedTopic.substring(prefix.length());
+  bool ok = false;
+  String result = "perintah_tidak_dikenal";
+
+  if (action == "relay") {
+    int channel = doc["channel"] | 0;
+    if (channel >= 1 && channel <= 4 && (doc["state"].is<bool>() || doc["state"].is<int>())) {
+      int value = doc["state"].is<bool>() ? (doc["state"].as<bool>() ? 1 : 0) : doc["state"].as<int>();
+      if (value == 0 || value == 1) {
+        relay.setRelay((uint8_t)(channel - 1), value == 1, SRC_MQTT);
+        ok = true; result = "relay_diterapkan";
+        publishRelayState();
+      } else result = "state_harus_0_atau_1";
+    } else {
+      // Compatibility with existing payload ch1..ch4.
+      bool applied = false;
+      for (uint8_t i = 0; i < 4; ++i) {
+        const char* key = i == 0 ? "ch1" : i == 1 ? "ch2" : i == 2 ? "ch3" : "ch4";
+        if (!doc[key].is<int>() && !doc[key].is<bool>()) continue;
+        int value = doc[key].is<bool>() ? (doc[key].as<bool>() ? 1 : 0) : doc[key].as<int>();
+        if (value == 0 || value == 1) { relay.setRelay(i, value == 1, SRC_MQTT); applied = true; }
+      }
+      ok = applied; result = applied ? "relay_diterapkan" : "format_relay_tidak_valid";
+      if (applied) publishRelayState();
+    }
+  } else if (action == "timer") {
+    int channel = doc["channel"] | 0;
+    String operation = doc["action"] | "start";
+    if (channel >= 1 && channel <= 4 && operation == "cancel") {
+      timerSchedule.cancelTimer((uint8_t)(channel - 1));
+      ok = true; result = "timer_dibatalkan";
+    } else if (channel >= 1 && channel <= 4 && operation == "start" &&
+               (doc["target"].is<bool>() || doc["target"].is<int>())) {
+      uint32_t duration = doc["durationMs"] | 0UL;
+      int target = doc["target"].is<bool>() ? (doc["target"].as<bool>() ? 1 : 0) : doc["target"].as<int>();
+      if (duration > 0 && duration <= 604800000UL && (target == 0 || target == 1)) {
+        timerSchedule.startTimer((uint8_t)(channel - 1), target == 1, duration);
+        ok = true; result = "timer_dimulai";
+      } else result = "parameter_timer_tidak_valid";
+    } else result = "parameter_timer_tidak_valid";
+    if (ok) publishAutomationState();
+  } else if (action == "schedule") {
+    int channel = doc["channel"] | 0;
+    bool enabled = doc["enabled"] | false;
+    int onMinute = doc["onMinute"] | -1;
+    int offMinute = doc["offMinute"] | -1;
+    if (channel >= 1 && channel <= 4 && onMinute >= 0 && onMinute < 1440 &&
+        offMinute >= 0 && offMinute < 1440) {
+      timerSchedule.setSchedule((uint8_t)(channel - 1), enabled,
+                                (uint16_t)onMinute, (uint16_t)offMinute);
+      ok = true; result = "jadwal_disimpan";
+      publishAutomationState();
+    } else result = "parameter_jadwal_tidak_valid";
+  }
+  publishAck(requestId, ok, result);
 }
 
 void MqttManagerN2::update() {
@@ -149,6 +234,7 @@ void MqttManagerN2::update() {
     mqttClient.loop();
     if ((uint32_t)(millis() - lastPublishAt) >= 60000UL) {
       publishRelayState();
+      publishAutomationState();
       lastPublishAt = millis();
     }
   }

@@ -1,7 +1,6 @@
 #include "relay.h"
 #include "config.h"
 #include "storage.h"
-#include "blynk_manager.h"
 #include "activity_log.h"
 #include "mqtt_manager.h"
 Relay relay;
@@ -20,6 +19,6 @@ void Relay::setRelay(uint8_t ch,bool state,RelaySource source){ if(ch>=RELAY_COU
  const char* sourceName = "UNKNOWN";
  switch(source){case SRC_BUTTON:sourceName="TOMBOL";break;case SRC_WEB:sourceName="DASHBOARD";break;case SRC_BLYNK:sourceName="BLYNK";break;case SRC_TIMER:sourceName="TIMER";break;case SRC_SCHEDULE:sourceName="JADWAL";break;case SRC_BOOT:sourceName="BOOT";break;case SRC_MQTT:sourceName="MQTT";break;}
  activityLog.add("RELAY", String("CH")+String(ch+1)+" "+(state?"ON":"OFF")+" melalui "+sourceName);
- if(source!=SRC_BLYNK) blynkManager.syncRelay(ch,state);
+
  mqttManager.publishRelayState(); }
 bool Relay::getRelay(uint8_t ch) const { return ch<RELAY_COUNT ? states[ch] : false; }

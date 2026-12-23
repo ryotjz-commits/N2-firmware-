@@ -7,6 +7,8 @@ public:
   void update();
   bool connected() const;
   void publishRelayState();
+  void publishAutomationState();
+  void publishAck(const String& requestId, bool ok, const String& message);
   String statusJson() const;
   void onMessage(char* topic, uint8_t* payload, unsigned int length);
   bool saveConfig(const String& deviceId, const String& username, const String& password,
