@@ -45,6 +45,8 @@ void MqttManagerN2::begin() {
   mqttClient.setKeepAlive(30);
   mqttClient.setSocketTimeout(5);
   brokerCa = storage.getString("mqtt_ca", String(EMQX_CA_CERT));
+  if (!brokerCa.length()) brokerCa = String(EMQX_CA_CERT);
+  brokerCa.trim();
   String username = storage.getString("mqtt_user");
   String password = storage.getString("mqtt_pass");
   configured = brokerHost.length() && deviceId.length() && username.length() && password.length() && brokerCa.length();
@@ -56,8 +58,8 @@ void MqttManagerN2::begin() {
 
 bool MqttManagerN2::saveConfig(const String& id, const String& user, const String& pass,
                                const String& ca, const String& host, uint16_t port) {
-  if (!id.length() || id.length() > 24 || !user.length() || !pass.length() ||
-      !host.length() || !port) return false;
+  if (!storage.isReady() || !id.length() || id.length() > 24 || !user.length() || user.length() > 128 ||
+      !pass.length() || pass.length() > 256 || !host.length() || host.length() > 253 || !port || ca.length() > 4096) return false;
   // CA is optional in the dashboard: use the bundled trusted root when blank.
   String caToSave = ca;
   if (!caToSave.length()) caToSave = String(EMQX_CA_CERT);

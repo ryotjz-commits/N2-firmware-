@@ -44,7 +44,7 @@ bool WiFiManagerN2::connectSaved() {
   // Klik Hubungkan adalah percobaan manual baru; kegagalan kredensialnya
   // tidak boleh mewarisi hak auto-reconnect dari koneksi lama.
   everConnected = false;
-  retrySavedCredentials = true;
+  retrySavedCredentials = false; // Retry otomatis baru diizinkan setelah STA pernah sukses.
   reconnectAttemptCount = 0;
   nextReconnectAt = 0;
   attemptActive = true;
@@ -63,6 +63,7 @@ void WiFiManagerN2::update() {
     }
     attemptActive = false;
     everConnected = true;
+    retrySavedCredentials = true;
     reconnectAttemptCount = 0;
     nextReconnectAt = 0;
     return;
@@ -73,19 +74,21 @@ void WiFiManagerN2::update() {
   if (attemptActive && (uint32_t)(millis() - connectStartedAt) >= 20000UL) {
     attemptActive = false;
     WiFi.disconnect(false, false); // AP tetap aktif.
-    if (retrySavedCredentials) {
-      state = everConnected ? "router_terputus_mencoba_kembali" : "kredensial_tersimpan_mencoba_kembali";
+    if (retrySavedCredentials && everConnected) {
+      state = "router_terputus_mencoba_kembali";
       nextReconnectAt = millis() + reconnectDelay();
       if (reconnectAttemptCount < 4) ++reconnectAttemptCount;
     } else {
       state = "gagal_periksa_password";
+      retrySavedCredentials = false;
       nextReconnectAt = 0;
     }
   } else if (!attemptActive && state == "terhubung") {
     // WiFi hilang setelah sebelumnya berhasil: mulai recovery bertahap.
     state = everConnected ? "router_terputus_mencoba_kembali" : "terputus_tekan_hubungkan";
     reconnectAttemptCount = 0;
-    nextReconnectAt = millis() + reconnectDelay();
+    retrySavedCredentials = everConnected;
+    nextReconnectAt = everConnected ? millis() + reconnectDelay() : 0;
     if (everConnected && reconnectAttemptCount < 4) ++reconnectAttemptCount;
   }
 

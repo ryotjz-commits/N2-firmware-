@@ -8,6 +8,7 @@ struct ChannelTimer { bool active=false; bool target=false; uint32_t remainingMs
 class Storage {
 public:
   void begin();
+  bool isReady() const { return ready; }
   bool getRelay(uint8_t ch) const;
   void setRelay(uint8_t ch, bool state);
   uint8_t getRelayVPin(uint8_t ch);
@@ -23,6 +24,7 @@ public:
   void clearAll();
 private:
   Preferences prefs;
+  bool ready = false;
   bool relayState[4] = {false,false,false,false};
 };
 extern Storage storage;

@@ -528,8 +528,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
     </div>
     <div class="panel">
       <h3>Backup &amp; Restore</h3>
-      <p class="muted">Simpan atau pulihkan konfigurasi N2 melalui file JSON. Mencakup Wi-Fi, token Blynk, mapping Virtual Pin, nama relay, jadwal, dan checkpoint timer.</p>
-      <div class="notice warn" style="margin-top:10px"><b>PENTING:</b> File backup berisi password Wi-Fi dan token Blynk dalam bentuk teks biasa. Simpan secara pribadi dan jangan dibagikan.</div>
+      <p class="muted">Simpan atau pulihkan konfigurasi N2 melalui file JSON. Mencakup Wi-Fi, token Blynk, konfigurasi MQTT/EMQX, mapping Virtual Pin, nama relay, jadwal, dan checkpoint timer.</p>
+      <div class="notice warn" style="margin-top:10px"><b>PENTING:</b> File backup berisi password Wi-Fi, token Blynk, dan kredensial MQTT dalam bentuk teks biasa. Simpan secara pribadi dan jangan dibagikan.</div>
+      <div class="notice" style="margin-top:8px">Pada Android melalui alamat lokal HTTP, browser biasanya mengunduh otomatis ke folder <b>Download</b>. Agar browser menanyakan lokasi penyimpanan, aktifkan <b>Ask where to save files</b> di setelan Chrome bagian Downloads. Pemilih folder langsung hanya tersedia pada browser yang mendukung File System Access API di secure context.</div>
       <div class="btnrow">
         <button class="btn primary" onclick="downloadBackup()">⬇ Backup Konfigurasi</button>
         <button class="btn" onclick="document.getElementById('restoreFile').click()">⬆ Pilih File Restore</button>
@@ -574,9 +575,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
 
 <script>
 const $=id=>document.getElementById(id);
-let latest=null,toastTimer=null;
+let latest=null,toastTimer=null,refreshBusy=false,healthBusy=false,activityBusy=false;
 function notify(msg,err=false){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3000)}
-async function api(u,o){const r=await fetch(u,o);let d={};try{d=await r.json()}catch(_){throw new Error('Respons ESP32 bukan JSON yang valid ('+r.status+').')}if(!r.ok)throw new Error(d.error||'Permintaan gagal ('+r.status+')');return d}
+async function api(u,o={}){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),5000);try{const r=await fetch(u,{...o,signal:controller.signal,cache:'no-store'});let d={};try{d=await r.json()}catch(_){throw new Error('Respons ESP32 bukan JSON yang valid ('+r.status+').')}if(!r.ok)throw new Error(d.error||'Permintaan gagal ('+r.status+')');return d}catch(e){if(e.name==='AbortError')throw new Error('ESP32 tidak merespons dalam 5 detik. Periksa koneksi AP/Wi-Fi lalu muat ulang dashboard.');throw e}finally{clearTimeout(timer)}}
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('n2iot-theme',t)}catch(_){}const b=$('themeBtn');if(b)b.textContent=t==='dark'?'☀':'☾';const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#090e1a':'#f4f7fb'}
 function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 let savedTheme='dark';try{savedTheme=localStorage.getItem('n2iot-theme')||'dark'}catch(_){}setTheme(savedTheme);
@@ -589,10 +590,10 @@ function channelName(i){return latest?.channels?.[i]?.name||('Relay '+(i+1))}
 function renderChannelNames(){if(!latest)return;const timerChannel=$('tc').value;if(!$('channelNames').children.length)$('channelNames').innerHTML=latest.channels.map((c,i)=>`<label for="chname${i}">Channel ${i+1}</label><input id="chname${i}" maxlength="20" value="${esc(c.name)}" placeholder="Nama relay"><div class="btnrow" style="margin-top:8px"><button class="btn primary" onclick="saveChannelName(${i})">Simpan Nama</button></div>`).join('');latest.channels.forEach((c,i)=>{let el=$('chname'+i);if(document.activeElement!==el)el.value=c.name});$('tc').innerHTML=latest.channels.map((c,i)=>`<option value="${i}">${esc(c.name)}</option>`).join('');$('tc').value=timerChannel}
 function scheduleCard(i){return `<article class="schedule"><div class="schedulehead"><strong id="schedname${i}">Relay ${i+1} · Jadwal Mandiri</strong><span class="state" id="sbadge${i}">Memuat</span></div><label style="display:flex;align-items:center;margin-top:12px"><input id="sen${i}" type="checkbox"><span>Aktifkan jadwal channel ini</span></label><div class="formgrid"><div><label for="son${i}">Waktu ON</label><input id="son${i}" type="time" value="07:00"></div><div><label for="sof${i}">Waktu OFF</label><input id="sof${i}" type="time" value="22:00"></div></div><div class="schedinfo" id="sinfo${i}">Memuat informasi jadwal...</div><div class="btnrow"><button class="btn primary" onclick="saveSchedule(${i})">Simpan Jadwal CH${i+1}</button></div></article>`}
 $('schedules').innerHTML=[0,1,2,3].map(scheduleCard).join('');
-async function refresh(){try{let d=await api('/api/state');latest=d;$('wifiStatus').textContent='Wi-Fi: '+d.wifi.state+' · '+(d.wifi.connected?(d.wifi.ssid+' · '+d.wifi.ip):'AP lokal tetap aktif');$('blynkStatus').textContent='Blynk: '+d.blynk.state;let onCount=d.channels.filter(c=>c.relay).length;let timerCount=d.channels.filter(c=>c.timerActive).length;let schedCount=d.channels.filter(c=>c.scheduleActive).length;$('relays').innerHTML=d.channels.map((c,i)=>{let timer=c.timerActive?(c.timerPaused?'Timer ditahan · '+fmt(c.remainingMs):`Timer aktif · ${fmt(c.remainingMs)}`):'Timer nonaktif';let sched=c.scheduleActive?'Jadwal aktif':'Jadwal nonaktif';return `<article class="relay ${c.relay?'is-on':''}"><div class="relaytop"><span class="relayname">${esc(c.name)}</span><span class="state ${c.relay?'on':''}">${c.relay?'ON':'OFF'}</span></div><div class="relaybottom"><div class="relaymeta">${timer}<br>${sched}</div><button class="switch ${c.relay?'':'off'}" onclick="toggle(${i},${!c.relay})">${c.relay?'Matikan':'Nyalakan'}</button></div></article>`}).join('');$('summary').textContent=`Status perangkat terhubung · diperbarui otomatis setiap detik.`;$('sumOn').textContent=`${onCount}/4`;$('sumTimer').textContent=timerCount;$('sumSched').textContent=schedCount;
+async function refresh(){if(refreshBusy)return;refreshBusy=true;try{let d=await api('/api/state');latest=d;$('wifiStatus').textContent='Wi-Fi: '+d.wifi.state+' · '+(d.wifi.connected?(d.wifi.ssid+' · '+d.wifi.ip):'AP lokal tetap aktif');$('blynkStatus').textContent='Blynk: '+d.blynk.state;let onCount=d.channels.filter(c=>c.relay).length;let timerCount=d.channels.filter(c=>c.timerActive).length;let schedCount=d.channels.filter(c=>c.scheduleActive).length;$('relays').innerHTML=d.channels.map((c,i)=>{let timer=c.timerActive?(c.timerPaused?'Timer ditahan · '+fmt(c.remainingMs):`Timer aktif · ${fmt(c.remainingMs)}`):'Timer nonaktif';let sched=c.scheduleActive?'Jadwal aktif':'Jadwal nonaktif';return `<article class="relay ${c.relay?'is-on':''}"><div class="relaytop"><span class="relayname">${esc(c.name)}</span><span class="state ${c.relay?'on':''}">${c.relay?'ON':'OFF'}</span></div><div class="relaybottom"><div class="relaymeta">${timer}<br>${sched}</div><button class="switch ${c.relay?'':'off'}" onclick="toggle(${i},${!c.relay})">${c.relay?'Matikan':'Nyalakan'}</button></div></article>`}).join('');$('summary').textContent=`Status perangkat terhubung · diperbarui otomatis setiap detik.`;$('sumOn').textContent=`${onCount}/4`;$('sumTimer').textContent=timerCount;$('sumSched').textContent=schedCount;
 $('timerStatus').innerHTML=d.channels.map((c,i)=>`<div class="schedule"><div class="schedulehead"><strong>${esc(c.name)}</strong><span class="state ${c.timerActive&&!c.timerPaused?'on':''}">${c.timerPaused?'DITAHAN':(c.timerActive?'AKTIF':'OFF')}</span></div><div class="schedinfo">${c.timerActive?'Sisa waktu: <b>'+fmt(c.remainingMs)+'</b>':'Tidak ada timer berjalan'}<br>Relay: <b>${c.relay?'ON':'OFF'}</b></div></div>`).join('');
 renderChannelNames();d.channels.forEach((c,i)=>{$('schedname'+i).textContent=c.name+' · Jadwal Mandiri';let en=$('sen'+i),on=$('son'+i),off=$('sof'+i);if(document.activeElement!==en)en.checked=c.scheduleActive;if(document.activeElement!==on)on.value=timeText(c.scheduleOn);if(document.activeElement!==off)off.value=timeText(c.scheduleOff);let badge=$('sbadge'+i),info=$('sinfo'+i);badge.textContent=c.scheduleActive?'AKTIF':'NONAKTIF';badge.className='state '+(c.scheduleActive?'on':'');if(!c.scheduleActive)info.innerHTML='<span class="bad">Jadwal nonaktif.</span> Relay tidak dikendalikan oleh jadwal.';else if(!c.clockValid)info.innerHTML='<span class="bad">Menunggu sinkronisasi waktu NTP.</span>';else{let phase=c.windowActive?'Periode ON sedang berjalan':'Di luar periode ON';let next=c.minutesToChange>0?`<br>Pergantian berikutnya: <b>${c.nextOn?'ON':'OFF'}</b> dalam ${c.minutesToChange} menit`:'<br>Jam ON dan OFF sama; tidak ada pergantian.';info.innerHTML=`<span class="good">Jadwal aktif</span><br>Waktu ON: <b>${timeText(c.scheduleOn)}</b> · Waktu OFF: <b>${timeText(c.scheduleOff)}</b><br>Fase jadwal: ${phase}${next}<br>Status relay saat ini: <b>${c.relay?'ON':'OFF'}</b>`}});$('clock').textContent=d.time.localTime||'Waktu belum valid';$('timeStatus').textContent=d.time.status;$('timeStatus').className='state '+(d.time.valid?'on':'');
-}catch(e){$('summary').textContent='Gagal membaca status perangkat: '+e.message}}
+}catch(e){$('summary').textContent='Gagal membaca status perangkat: '+e.message;$('relays').innerHTML='<div class="empty">Gagal memuat relay: '+esc(e.message)+'</div>'}finally{refreshBusy=false}}
 async function saveChannelName(ch){let name=$('chname'+ch).value.trim();if(!name){notify('Nama channel tidak boleh kosong',true);return}try{await api('/api/channelname?ch='+ch+'&name='+encodeURIComponent(name),{method:'POST'});await refresh();notify('Nama channel berhasil disimpan')}catch(e){notify('Gagal menyimpan nama: '+e.message,true)}}
 async function toggle(c,s){try{await api(`/api/relay?ch=${c}&state=${s?1:0}`,{method:'POST'});refresh()}catch(e){notify(e.message,true)}}
 async function scan(){$('nets').textContent='Memindai jaringan...';try{let a;for(let i=0;i<18;i++){a=await api('/api/scan');if(a.busy){$('nets').textContent='Scan tidak dijalankan: putuskan koneksi router atau tunggu proses koneksi selesai agar koneksi aktif tidak terganggu.';return}if(!a.scanning)break;await new Promise(r=>setTimeout(r,500))}$('nets').innerHTML=(a.networks||[]).length?a.networks.map(n=>`<button class="btn" style="margin:4px 4px 0 0" data-ssid="${String(n.ssid).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}" onclick="$('ssid').value=this.dataset.ssid">${String(n.ssid).replaceAll('<','&lt;')} · ${n.rssi} dBm</button>`).join(''):'Tidak ditemukan jaringan.'}catch(e){$('nets').textContent='Scan gagal: '+e.message}}
@@ -611,10 +612,10 @@ async function loadMqttStatus(){try{const d=await api('/api/mqtt/status');$('mqt
 async function saveMqtt(){const deviceId=$('mqttDevice').value,username=$('mqttUser').value.trim(),password=$('mqttPass').value,host=$('mqttHost').value.trim(),port=$('mqttPort').value,caCertificate=$('mqttCa').value.trim();if(!username||!password){notify('Username dan password MQTT wajib diisi',true);return}if(!host||!/^\d+$/.test(port)||Number(port)<1||Number(port)>65535){notify('Host atau port MQTT tidak valid',true);return}try{await api('/api/mqtt/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({deviceId,username,password,host,port,caCertificate})});$('mqttPass').value='';notify('Konfigurasi MQTT tersimpan. ESP32 akan mencoba terhubung saat Wi-Fi tersedia.');await loadMqttStatus()}catch(e){notify('Gagal menyimpan MQTT: '+e.message,true)}}
 function bytesText(v){return (Number(v||0)/1024).toFixed(1)+' KB'}
 function uptimeText(v){let s=Number(v||0),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);s%=60;return (d?d+'h ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
-async function refreshHealth(){try{let h=await api('/api/health');$('healthStatus').textContent='Perangkat aktif · '+(h.wifiConnected?'Wi-Fi terhubung':'Wi-Fi offline')+' · Blynk '+(h.blynkConnected?'terhubung':'tidak terhubung')+' · Waktu '+h.time.status;$('hUptime').textContent=uptimeText(h.uptimeSeconds);$('hRssi').textContent=h.wifiConnected?h.rssiDbm+' dBm':'Offline';$('hHeap').textContent=bytesText(h.freeHeap);$('hMinHeap').textContent=bytesText(h.minFreeHeap);$('hCpu').textContent=h.cpuMHz+' MHz';$('hAp').textContent=h.apStations+' perangkat';$('hDetails').innerHTML='Chip: <b>'+esc(h.chipModel)+'</b> · Revisi: <b>'+h.chipRevision+'</b><br>Reset terakhir: <b>'+esc(h.resetReason)+'</b><br>Ukuran firmware: <b>'+bytesText(h.sketchSize)+'</b> · Ruang OTA: <b>'+bytesText(h.freeSketchSpace)+'</b><br>PSRAM: <b>'+bytesText(h.psramSize)+'</b><br>Waktu ESP32: <b>'+esc(h.time.localTime||'Belum valid')+'</b> · Status: <b>'+esc(h.time.status)+'</b>';$('hRelays').innerHTML=h.relays.map(r=>'<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>CH'+(r.channel+1)+'</b> · '+(r.relay?'ON':'OFF')+' · Timer: '+(r.timerActive?(r.timerPaused?'DITAHAN':'AKTIF'):'OFF')+' · Jadwal: '+(r.scheduleActive?'AKTIF':'OFF')+(r.timerActive?' · Sisa '+fmt(r.remainingMs):'')+'</div>').join('');$('hUpdated').textContent='Pembaruan terakhir: '+new Date().toLocaleTimeString('id-ID')}catch(e){$('healthStatus').textContent='Gagal membaca Device Health: '+e.message}}
+async function refreshHealth(){if(healthBusy)return;healthBusy=true;try{let h=await api('/api/health');$('healthStatus').textContent='Perangkat aktif · '+(h.wifiConnected?'Wi-Fi terhubung':'Wi-Fi offline')+' · Blynk '+(h.blynkConnected?'terhubung':'tidak terhubung')+' · Waktu '+h.time.status;$('hUptime').textContent=uptimeText(h.uptimeSeconds);$('hRssi').textContent=h.wifiConnected?h.rssiDbm+' dBm':'Offline';$('hHeap').textContent=bytesText(h.freeHeap);$('hMinHeap').textContent=bytesText(h.minFreeHeap);$('hCpu').textContent=h.cpuMHz+' MHz';$('hAp').textContent=h.apStations+' perangkat';$('hDetails').innerHTML='Chip: <b>'+esc(h.chipModel)+'</b> · Revisi: <b>'+h.chipRevision+'</b><br>Reset terakhir: <b>'+esc(h.resetReason)+'</b><br>Ukuran firmware: <b>'+bytesText(h.sketchSize)+'</b> · Ruang OTA: <b>'+bytesText(h.freeSketchSpace)+'</b><br>PSRAM: <b>'+bytesText(h.psramSize)+'</b><br>Waktu ESP32: <b>'+esc(h.time.localTime||'Belum valid')+'</b> · Status: <b>'+esc(h.time.status)+'</b>';$('hRelays').innerHTML=h.relays.map(r=>'<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>CH'+(r.channel+1)+'</b> · '+(r.relay?'ON':'OFF')+' · Timer: '+(r.timerActive?(r.timerPaused?'DITAHAN':'AKTIF'):'OFF')+' · Jadwal: '+(r.scheduleActive?'AKTIF':'OFF')+(r.timerActive?' · Sisa '+fmt(r.remainingMs):'')+'</div>').join('');$('hUpdated').textContent='Pembaruan terakhir: '+new Date().toLocaleTimeString('id-ID')}catch(e){$('healthStatus').textContent='Gagal membaca Device Health: '+e.message}finally{healthBusy=false}}
 function activityIcon(category){return ({RELAY:'⚡',TIMER:'◷',JADWAL:'▦',NETWORK:'⌁',BLYNK:'☁',TIME:'◷',SYSTEM:'⚙'})[category]||'•'}
 function activityTime(e){if(e.epoch>0)return new Date(e.epoch*1000).toLocaleString('id-ID');return 'Uptime '+uptimeText(e.uptimeSeconds)}
-async function refreshActivity(){try{let d=await api('/api/events');$('activityStatus').textContent=d.count+' kejadian tersimpan · maksimal 24';$('activityList').innerHTML=d.events.length?d.events.map(e=>`<div class="act-item"><div class="act-ico">${activityIcon(e.category)}</div><div style="min-width:0;flex:1"><div class="schedulehead"><strong>${esc(e.category)}</strong><span class="muted" style="font-size:11px">${esc(activityTime(e))}</span></div><div class="schedinfo" style="margin-top:4px">${esc(e.message)}</div></div></div>`).join(''):'<div class="empty">Belum ada aktivitas yang tercatat.</div>'}catch(e){$('activityStatus').textContent='Gagal membaca riwayat: '+e.message}}
+async function refreshActivity(){if(activityBusy)return;activityBusy=true;try{let d=await api('/api/events');$('activityStatus').textContent=d.count+' kejadian tersimpan · maksimal 24';$('activityList').innerHTML=d.events.length?d.events.map(e=>`<div class="act-item"><div class="act-ico">${activityIcon(e.category)}</div><div style="min-width:0;flex:1"><div class="schedulehead"><strong>${esc(e.category)}</strong><span class="muted" style="font-size:11px">${esc(activityTime(e))}</span></div><div class="schedinfo" style="margin-top:4px">${esc(e.message)}</div></div></div>`).join(''):'<div class="empty">Belum ada aktivitas yang tercatat.</div>'}catch(e){$('activityStatus').textContent='Gagal membaca riwayat: '+e.message}finally{activityBusy=false}}
 async function clearActivity(){if(!confirm('Bersihkan riwayat aktivitas? Konfigurasi perangkat tidak akan terhapus.'))return;try{await api('/api/events/clear',{method:'POST'});await refreshActivity();notify('Riwayat aktivitas dibersihkan')}catch(e){notify('Gagal membersihkan riwayat: '+e.message,true)}}
 async function downloadBackup(){
  const status=$('backupStatus');
@@ -632,7 +633,7 @@ async function downloadBackup(){
    status.textContent='Backup berhasil disimpan: '+(handle.name||filename);
   }else{
    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-   status.textContent='File backup berhasil dibuat dan disimpan ke folder unduhan browser.';
+   status.textContent='Backup berhasil diunduh. Periksa folder Download; jika ingin memilih lokasi setiap kali, aktifkan Ask where to save files pada setelan Downloads browser.';
   }
   notify('Backup berhasil diunduh');
  }catch(e){if(e.name==='AbortError'){status.textContent='Penyimpanan backup dibatalkan.';return}status.textContent='Backup gagal: '+e.message;notify('Backup gagal: '+e.message,true)}
@@ -655,7 +656,7 @@ async function restoreBackup(input){
  }catch(e){status.textContent='Restore gagal: '+e.message;notify('Restore gagal: '+e.message,true)}
  finally{input.value=''}
 }
-setInterval(refresh,1000);setInterval(refreshHealth,5000);setInterval(refreshActivity,7000);
+setInterval(refresh,2000);setInterval(refreshHealth,10000);setInterval(refreshActivity,20000);
 refresh();refreshHealth();refreshActivity();loadBlynkMapping();loadMqttStatus();
 </script>
 </body>
@@ -773,7 +774,7 @@ void WebDashboard::begin() {
   server.on("/api/events", HTTP_GET, [] { sendJson(activityLog.toJson()); });
   server.on("/api/events/clear", HTTP_POST, [] { activityLog.clear(); sendJson("{\"ok\":true}"); });
   server.on("/api/backup", HTTP_GET, [] {
-    StaticJsonDocument<4096> doc;
+    DynamicJsonDocument doc(8192);
     doc["product"] = "N2-IOT";
     doc["schemaVersion"] = 1;
     doc["createdAtUptimeMs"] = (uint32_t)millis();
@@ -781,6 +782,13 @@ void WebDashboard::begin() {
     wifi["ssid"] = storage.getString("wifi_ssid");
     wifi["password"] = storage.getString("wifi_pass");
     doc["blynkToken"] = storage.getString("blynk_token");
+    JsonObject mqtt = doc.createNestedObject("mqtt");
+    mqtt["deviceId"] = storage.getString("mqtt_device", "esp1");
+    mqtt["host"] = storage.getString("mqtt_host");
+    mqtt["port"] = storage.getString("mqtt_port", "8883");
+    mqtt["username"] = storage.getString("mqtt_user");
+    mqtt["password"] = storage.getString("mqtt_pass");
+    mqtt["caCertificate"] = storage.getString("mqtt_ca");
     JsonArray channels = doc.createNestedArray("channels");
     for (uint8_t i = 0; i < 4; i++) {
       JsonObject c = channels.createNestedObject();
@@ -808,7 +816,7 @@ void WebDashboard::begin() {
   });
   server.on("/api/restore", HTTP_POST, [] {
     if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"file JSON kosong\"}"); return; }
-    StaticJsonDocument<4096> doc;
+    DynamicJsonDocument doc(8192);
     DeserializationError err = deserializeJson(doc, server.arg("plain"));
     if (err || doc["product"] != "N2-IOT" || doc["schemaVersion"] != 1) {
       server.send(400, "application/json", "{\"ok\":false,\"error\":\"format backup tidak valid atau versi tidak didukung\"}");
@@ -859,10 +867,49 @@ void WebDashboard::begin() {
       for (uint8_t j = 0; j < i; j++) if (restoredPins[j] == pin) { server.send(400, "application/json", "{\"ok\":false,\"error\":\"mapping Virtual Pin backup duplikat\"}"); return; }
       restoredPins[i] = (uint8_t)pin;
     }
+    if (!storage.isReady()) {
+      server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia; restore dibatalkan tanpa mengubah konfigurasi\"}");
+      return;
+    }
+    // MQTT object bersifat opsional agar backup schema V1 lama tetap dapat dipulihkan.
+    String mqttDevice = "esp1", mqttHost = "", mqttPort = "8883", mqttUser = "", mqttPass = "", mqttCa = "";
+    if (doc.containsKey("mqtt")) {
+      JsonObject m = doc["mqtt"];
+      if (!m.is<JsonObject>() || !m["deviceId"].is<const char*>() || !m["host"].is<const char*>() ||
+          !m["port"].is<const char*>() || !m["username"].is<const char*>() ||
+          !m["password"].is<const char*>() || !m["caCertificate"].is<const char*>()) {
+        server.send(400, "application/json", "{\"ok\":false,\"error\":\"konfigurasi MQTT backup tidak valid\"}"); return;
+      }
+      mqttDevice = m["deviceId"].as<String>(); mqttHost = m["host"].as<String>();
+      mqttPort = m["port"].as<String>(); mqttUser = m["username"].as<String>();
+      mqttPass = m["password"].as<String>(); mqttCa = m["caCertificate"].as<String>();
+      const long parsedPort = mqttPort.toInt();
+      bool deviceIdValid = mqttDevice.length() > 0 && mqttDevice.length() <= 24;
+      for (size_t k = 0; k < mqttDevice.length(); ++k) {
+        const char ch = mqttDevice[k];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-')) deviceIdValid = false;
+      }
+      String normalizedCa = mqttCa; normalizedCa.trim();
+      const bool caValid = !normalizedCa.length() ||
+        (normalizedCa.startsWith("-----BEGIN CERTIFICATE-----") && normalizedCa.indexOf("-----END CERTIFICATE-----") >= 0);
+      if (!deviceIdValid || mqttHost.length() > 253 || mqttPort.length() > 5 ||
+          parsedPort < 1 || parsedPort > 65535 || mqttUser.length() > 128 ||
+          mqttPass.length() > 256 || mqttCa.length() > 4096 || !caValid) {
+        server.send(400, "application/json", "{\"ok\":false,\"error\":\"nilai MQTT backup di luar batas atau CA PEM tidak valid\"}"); return;
+      }
+    }
     storage.putString("wifi_ssid", ssid);
     storage.putString("wifi_pass", pass);
     storage.putString("blynk_token", token);
     storage.putBool("blynk_validated", false);
+    if (doc.containsKey("mqtt")) {
+      storage.putString("mqtt_device", mqttDevice);
+      storage.putString("mqtt_host", mqttHost);
+      storage.putString("mqtt_port", mqttPort);
+      storage.putString("mqtt_user", mqttUser);
+      storage.putString("mqtt_pass", mqttPass);
+      storage.putString("mqtt_ca", mqttCa);
+    }
     blynkManager.invalidateSavedToken();
     for (uint8_t i = 0; i < 4; i++) {
       JsonObject c = channels[i];
@@ -889,6 +936,7 @@ void WebDashboard::begin() {
     ESP.restart();
   });
   server.on("/api/channelname", HTTP_POST, []() {
+    if (!storage.isReady()) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia\"}"); return; }
     int ch = server.arg("ch").toInt();
     String name = server.arg("name");
     name.trim();
@@ -913,6 +961,7 @@ void WebDashboard::begin() {
   });
   server.on("/api/scan", HTTP_GET, [] { sendJson(wifiManager.scanJson()); });
   server.on("/api/wifi", HTTP_POST, [] {
+    if (!storage.isReady()) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia\"}"); return; }
     storage.putString("wifi_ssid", server.arg("ssid"));
     storage.putString("wifi_pass", server.arg("pass"));
     sendJson("{\"ok\":true}");
@@ -925,6 +974,7 @@ void WebDashboard::begin() {
     sendJson("{\"ok\":true}");
   });
   server.on("/api/blynk", HTTP_POST, [] {
+    if (!storage.isReady()) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia\"}"); return; }
     String token = server.arg("token");
     token.trim();
     if (!token.length()) {
@@ -944,6 +994,7 @@ void WebDashboard::begin() {
     sendJson(j);
   });
   server.on("/api/blynk/mapping", HTTP_POST, [] {
+    if (!storage.isReady()) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia\"}"); return; }
     String raw = server.arg("pins");
     raw.trim();
     uint8_t pins[RELAY_COUNT];
