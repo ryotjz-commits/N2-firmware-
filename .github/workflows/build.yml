@@ -24,7 +24,7 @@ jobs:
       - name: Install ESP32 core
         run: |
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@3.3.5
 
       - name: Install Blynk library
         run: arduino-cli lib install Blynk
