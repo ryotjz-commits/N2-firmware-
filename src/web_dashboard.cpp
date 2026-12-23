@@ -874,8 +874,14 @@ void WebDashboard::begin() {
     // MQTT object bersifat opsional agar backup schema V1 lama tetap dapat dipulihkan.
     String mqttDevice = "esp1", mqttHost = "", mqttPort = "8883", mqttUser = "", mqttPass = "", mqttCa = "";
     if (doc.containsKey("mqtt")) {
-      JsonObject m = doc["mqtt"];
-      if (!m.is<JsonObject>() || !m["deviceId"].is<const char*>() || !m["host"].is<const char*>() ||
+      // Periksa tipe pada JsonVariant sebelum dikonversi menjadi JsonObject.
+      // JsonObject (ArduinoJson 7) tidak menyediakan is<T>(); pemeriksaan
+      // tipe harus dilakukan pada JsonVariant milik dokumen.
+      if (!doc["mqtt"].is<JsonObject>()) {
+        server.send(400, "application/json", "{\"ok\":false,\"error\":\"konfigurasi MQTT harus berupa object JSON\"}"); return;
+      }
+      JsonObject m = doc["mqtt"].as<JsonObject>();
+      if (!m["deviceId"].is<const char*>() || !m["host"].is<const char*>() ||
           !m["port"].is<const char*>() || !m["username"].is<const char*>() ||
           !m["password"].is<const char*>() || !m["caCertificate"].is<const char*>()) {
         server.send(400, "application/json", "{\"ok\":false,\"error\":\"konfigurasi MQTT backup tidak valid\"}"); return;
