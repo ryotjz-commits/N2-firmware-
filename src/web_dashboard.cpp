@@ -3,6 +3,7 @@
 #include "config.h"
 #include "storage.h"
 #include "relay.h"
+#include "mqtt_manager.h"
 #include "wifi_manager.h"
 #include "blynk_manager.h"
 #include "timer_schedule.h"
@@ -679,6 +680,7 @@ static String healthJson() {
   j += ",\"rssiDbm\":" + String(wifiUp ? WiFi.RSSI() : 0);
   j += ",\"apStations\":" + String(WiFi.softAPgetStationNum());
   j += ",\"blynkConnected\":" + String(blynkManager.connected() ? "true" : "false");
+  j += ",\"mqttConnected\":" + String(mqttManager.connected() ? "true" : "false");
   j += ",\"resetReason\":\"" + String(resetReasonName(esp_reset_reason())) + "\"";
   j += ",\"time\":" + timeManager.statusJson();
   j += ",\"relays\":[";
@@ -735,6 +737,20 @@ void WebDashboard::begin() {
     }
     s += "],\"time\":" + timeManager.statusJson() + ",\"wifi\":" + wifiManager.statusJson() + ",\"blynk\":" + blynkManager.statusJson() + "}";
     sendJson(s);
+  });
+  server.on("/api/mqtt/status", HTTP_GET, [] { sendJson(mqttManager.statusJson()); });
+  server.on("/api/mqtt/config", HTTP_POST, [] {
+    String device = server.arg("deviceId");
+    String user = server.arg("username");
+    String pass = server.arg("password");
+    String ca = server.arg("caCertificate");
+    String host = server.arg("host");
+    uint16_t port = (uint16_t)server.arg("port").toInt();
+    if (!mqttManager.saveConfig(device, user, pass, ca, host, port)) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"Konfigurasi MQTT tidak valid; periksa deviceId, kredensial, host, port, dan PEM CA.\"}");
+      return;
+    }
+    sendJson("{\"ok\":true,\"message\":\"Konfigurasi MQTT tersimpan; koneksi akan dicoba otomatis.\"}");
   });
   server.on("/api/health", HTTP_GET, [] { sendJson(healthJson()); });
   server.on("/api/events", HTTP_GET, [] { sendJson(activityLog.toJson()); });
