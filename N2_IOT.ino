@@ -8,6 +8,7 @@
 #include "src/timer_schedule.h"
 #include "src/time_manager.h"
 #include "src/activity_log.h"
+#include "src/mqtt_manager.h"
 
 void setup() {
   Serial.begin(115200);
@@ -19,6 +20,7 @@ void setup() {
   wifiManager.begin();
   webDashboard.begin();
   blynkManager.begin();
+  mqttManager.begin();
   timerSchedule.begin();
 }
 
@@ -28,6 +30,7 @@ void loop() {
   timeManager.update();
   webDashboard.update();
   blynkManager.update();
+  mqttManager.update();
   timerSchedule.update();
   activityLog.update();
 }
