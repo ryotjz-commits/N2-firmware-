@@ -15,8 +15,12 @@
 WebServer server(WEB_PORT);
 WebDashboard webDashboard;
 
-static String page() {
-  return R"HTML(<!doctype html>
+static const String& page() {
+  // Cache HTML besar sekali di heap; jangan alokasikan ulang pada setiap request.
+  static String cachedPage;
+  if (cachedPage.length()) return cachedPage;
+  cachedPage.reserve(28000);
+  cachedPage = R"HTML(<!doctype html>
 <html lang="id" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -656,11 +660,12 @@ async function restoreBackup(input){
  }catch(e){status.textContent='Restore gagal: '+e.message;notify('Restore gagal: '+e.message,true)}
  finally{input.value=''}
 }
-setInterval(refresh,2000);setInterval(refreshHealth,10000);setInterval(refreshActivity,20000);
+setInterval(refresh,5000);setInterval(refreshHealth,15000);setInterval(refreshActivity,30000);
 refresh();refreshHealth();refreshActivity();loadBlynkMapping();loadMqttStatus();
 </script>
 </body>
 </html>)HTML";
+  return cachedPage;
 }
 
 static void sendJson(const String& s) { server.send(200, "application/json", s); }
@@ -682,37 +687,39 @@ static const char* resetReasonName(esp_reset_reason_t reason) {
 }
 
 static String healthJson() {
-  String j = "{\"schemaVersion\":1,\"uptimeSeconds\":";
+  String j;
+  j.reserve(1500);
+  j = "{\"schemaVersion\":1,\"uptimeSeconds\":";
   j += String((uint32_t)(millis() / 1000UL));
-  j += ",\"chipModel\":\"" + String(ESP.getChipModel()) + "\"";
-  j += ",\"chipRevision\":" + String(ESP.getChipRevision());
-  j += ",\"cpuMHz\":" + String(ESP.getCpuFreqMHz());
-  j += ",\"freeHeap\":" + String(ESP.getFreeHeap());
-  j += ",\"minFreeHeap\":" + String(ESP.getMinFreeHeap());
-  j += ",\"heapSize\":" + String(ESP.getHeapSize());
-  j += ",\"psramSize\":" + String(ESP.getPsramSize());
-  j += ",\"sketchSize\":" + String(ESP.getSketchSize());
-  j += ",\"freeSketchSpace\":" + String(ESP.getFreeSketchSpace());
+  j += ",\"chipModel\":\""; j += ESP.getChipModel(); j += "\"";
+  j += ",\"chipRevision\":"; j += String(ESP.getChipRevision());
+  j += ",\"cpuMHz\":"; j += String(ESP.getCpuFreqMHz());
+  j += ",\"freeHeap\":"; j += String(ESP.getFreeHeap());
+  j += ",\"minFreeHeap\":"; j += String(ESP.getMinFreeHeap());
+  j += ",\"heapSize\":"; j += String(ESP.getHeapSize());
+  j += ",\"psramSize\":"; j += String(ESP.getPsramSize());
+  j += ",\"sketchSize\":"; j += String(ESP.getSketchSize());
+  j += ",\"freeSketchSpace\":"; j += String(ESP.getFreeSketchSpace());
   const bool wifiUp = wifiManager.connected();
-  j += ",\"wifiConnected\":" + String(wifiUp ? "true" : "false");
-  j += ",\"rssiDbm\":" + String(wifiUp ? WiFi.RSSI() : 0);
-  j += ",\"apStations\":" + String(WiFi.softAPgetStationNum());
-  j += ",\"blynkConnected\":" + String(blynkManager.connected() ? "true" : "false");
-  j += ",\"mqttConnected\":" + String(mqttManager.connected() ? "true" : "false");
-  j += ",\"resetReason\":\"" + String(resetReasonName(esp_reset_reason())) + "\"";
-  j += ",\"time\":" + timeManager.statusJson();
+  j += ",\"wifiConnected\":"; j += wifiUp ? "true" : "false";
+  j += ",\"rssiDbm\":"; j += String(wifiUp ? WiFi.RSSI() : 0);
+  j += ",\"apStations\":"; j += String(WiFi.softAPgetStationNum());
+  j += ",\"blynkConnected\":"; j += blynkManager.connected() ? "true" : "false";
+  j += ",\"mqttConnected\":"; j += mqttManager.connected() ? "true" : "false";
+  j += ",\"resetReason\":\""; j += resetReasonName(esp_reset_reason()); j += "\"";
+  j += ",\"time\":"; j += timeManager.statusJson();
   j += ",\"relays\":[";
   for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
     if (i) j += ",";
     uint32_t remaining = 0;
     const bool timerActive = timerSchedule.getTimerStatus(i, remaining);
     const bool scheduleActive = timerSchedule.getScheduleStatus(i);
-    j += "{\"channel\":" + String(i);
-    j += ",\"relay\":" + String(relay.getRelay(i) ? "true" : "false");
-    j += ",\"timerActive\":" + String(timerActive ? "true" : "false");
-    j += ",\"timerPaused\":" + String(timerSchedule.isTimerPaused(i) ? "true" : "false");
-    j += ",\"remainingMs\":" + String(remaining);
-    j += ",\"scheduleActive\":" + String(scheduleActive ? "true" : "false") + "}";
+    j += "{\"channel\":"; j += String(i);
+    j += ",\"relay\":"; j += relay.getRelay(i) ? "true" : "false";
+    j += ",\"timerActive\":"; j += timerActive ? "true" : "false";
+    j += ",\"timerPaused\":"; j += timerSchedule.isTimerPaused(i) ? "true" : "false";
+    j += ",\"remainingMs\":"; j += String(remaining);
+    j += ",\"scheduleActive\":"; j += scheduleActive ? "true" : "false"; j += "}";
   }
   j += "]}";
   return j;
@@ -721,39 +728,45 @@ static String healthJson() {
 void WebDashboard::begin() {
   server.on("/", HTTP_GET, [] { server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"); server.sendHeader("Pragma", "no-cache"); server.send(200, "text/html; charset=utf-8", page()); });
   server.on("/api/state", HTTP_GET, [] {
-    String s = "{\"channels\":[";
-    for (int i = 0; i < 4; i++) {
+    // Buffer disiapkan sekali per request agar String tidak tumbuh berulang
+    // melalui banyak realloc saat dashboard polling.
+    String s;
+    s.reserve(2200);
+    s = "{\"channels\":[";
+    for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
       if (i) s += ",";
       uint32_t remaining = 0;
-      bool timerActive = timerSchedule.getTimerStatus(i, remaining);
+      const bool timerActive = timerSchedule.getTimerStatus(i, remaining);
       ChannelSchedule sc;
       bool window = false, nextOn = false;
       uint16_t until = 0;
-      bool clockValid = timerSchedule.getScheduleInfo(i, sc, window, until, nextOn);
-      String name = storage.getString((String("chname") + i).c_str(), String("Relay ") + String(i + 1));
-      name.replace("\\", "\\\\");
-      name.replace("\"", "\\\"");
-      s += "{\"name\":\"" + name + "\",\"blynkVpin\":" + String(storage.getRelayVPin((uint8_t)i)) + ",\"relay\":";
-      s += relay.getRelay(i) ? "true" : "false";
-      s += ",\"timerActive\":";
-      s += timerActive ? "true" : "false";
-      s += ",\"timerPaused\":";
-      s += timerSchedule.isTimerPaused((uint8_t)i) ? "true" : "false";
-      s += ",\"remainingMs\":" + String(remaining);
-      s += ",\"scheduleActive\":";
-      s += sc.enabled ? "true" : "false";
-      s += ",\"scheduleOn\":" + String(sc.onMinute);
-      s += ",\"scheduleOff\":" + String(sc.offMinute);
-      s += ",\"windowActive\":";
-      s += window ? "true" : "false";
-      s += ",\"minutesToChange\":" + String(until);
-      s += ",\"nextOn\":";
-      s += nextOn ? "true" : "false";
-      s += ",\"clockValid\":";
-      s += clockValid ? "true" : "false";
+      const bool clockValid = timerSchedule.getScheduleInfo(i, sc, window, until, nextOn);
+      char key[8]; snprintf(key, sizeof(key), "chname%u", i);
+      String name = storage.getString(key, String("Relay ") + String(i + 1));
+      s += "{\"name\":\"";
+      for (size_t n = 0; n < name.length(); ++n) {
+        const char c = name[n];
+        if (c == '\\' || c == '\"') s += '\\';
+        if ((uint8_t)c >= 0x20) s += c;
+      }
+      s += "\",\"blynkVpin\":"; s += String(storage.getRelayVPin(i));
+      s += ",\"relay\":"; s += relay.getRelay(i) ? "true" : "false";
+      s += ",\"timerActive\":"; s += timerActive ? "true" : "false";
+      s += ",\"timerPaused\":"; s += timerSchedule.isTimerPaused(i) ? "true" : "false";
+      s += ",\"remainingMs\":"; s += String(remaining);
+      s += ",\"scheduleActive\":"; s += sc.enabled ? "true" : "false";
+      s += ",\"scheduleOn\":"; s += String(sc.onMinute);
+      s += ",\"scheduleOff\":"; s += String(sc.offMinute);
+      s += ",\"windowActive\":"; s += window ? "true" : "false";
+      s += ",\"minutesToChange\":"; s += String(until);
+      s += ",\"nextOn\":"; s += nextOn ? "true" : "false";
+      s += ",\"clockValid\":"; s += clockValid ? "true" : "false";
       s += "}";
     }
-    s += "],\"time\":" + timeManager.statusJson() + ",\"wifi\":" + wifiManager.statusJson() + ",\"blynk\":" + blynkManager.statusJson() + "}";
+    s += "],\"time\":"; s += timeManager.statusJson();
+    s += ",\"wifi\":"; s += wifiManager.statusJson();
+    s += ",\"blynk\":"; s += blynkManager.statusJson();
+    s += "}";
     sendJson(s);
   });
   server.on("/api/mqtt/status", HTTP_GET, [] { sendJson(mqttManager.statusJson()); });

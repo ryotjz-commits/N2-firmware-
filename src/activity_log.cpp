@@ -71,7 +71,9 @@ void ActivityLogN2::update() {
 
 String ActivityLogN2::toJson(uint8_t limit) {
   if (limit == 0 || limit > MAX_EVENTS) limit = MAX_EVENTS;
-  String json = "{\"count\":" + String(storedCount) + ",\"events\":[";
+  String json;
+  json.reserve(3200);
+  json = "{\"count\":"; json += String(storedCount); json += ",\"events\":[";
   const uint8_t available = storedCount < limit ? storedCount : limit;
   for (uint8_t n = 0; n < available; ++n) {
     const uint8_t index = (uint8_t)((nextIndex + MAX_EVENTS - 1 - n) % MAX_EVENTS);
@@ -88,10 +90,10 @@ String ActivityLogN2::toJson(uint8_t limit) {
     const String category = record.substring(p2 + 1, p3);
     const String message = record.substring(p3 + 1);
     if (json[json.length() - 1] != '[') json += ",";
-    json += "{\"epoch\":" + String(epoch);
-    json += ",\"uptimeSeconds\":" + String(uptime);
-    json += ",\"category\":\"" + jsonEscape(category) + "\"";
-    json += ",\"message\":\"" + jsonEscape(message) + "\"}";
+    json += "{\"epoch\":"; json += String(epoch);
+    json += ",\"uptimeSeconds\":"; json += String(uptime);
+    json += ",\"category\":\""; json += jsonEscape(category); json += "\"";
+    json += ",\"message\":\""; json += jsonEscape(message); json += "\"}";
   }
   json += "]}";
   return json;

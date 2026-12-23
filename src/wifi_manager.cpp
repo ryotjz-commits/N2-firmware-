@@ -113,7 +113,8 @@ void WiFiManagerN2::update() {
 bool WiFiManagerN2::connected() const { return WiFi.status() == WL_CONNECTED; }
 
 String WiFiManagerN2::statusJson() const {
-  String j = "{\"state\":\"" + state + "\",\"connected\":";
+  String j; j.reserve(180);
+  j = "{\"state\":\""; j += state; j += "\",\"connected\":";
   j += connected() ? "true" : "false";
   String ssid = WiFi.SSID(); ssid.replace("\\", "\\\\"); ssid.replace("\"", "\\\"");
   j += ",\"ssid\":\"" + ssid + "\",\"ip\":\"" + WiFi.localIP().toString() + "\"}";
@@ -140,7 +141,8 @@ String WiFiManagerN2::scanJson() {
     return "{\"scanning\":false,\"networks\":[]}";
   }
 
-  String out = "{\"scanning\":false,\"networks\":[";
+  String out; out.reserve(160 + (size_t)n * 96);
+  out = "{\"scanning\":false,\"networks\":[";
   for (int i = 0; i < n; ++i) {
     if (i) out += ",";
     String ssid = WiFi.SSID(i);

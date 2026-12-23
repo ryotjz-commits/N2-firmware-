@@ -69,7 +69,8 @@ String N2TimeManager::statusJson() const {
     if (strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &ti) > 0) local = buffer;
   }
 
-  String json = "{\"valid\":";
+  String json; json.reserve(180);
+  json = "{\"valid\":";
   json += valid ? "true" : "false";
   json += ",\"status\":\"";
   json += statusName();

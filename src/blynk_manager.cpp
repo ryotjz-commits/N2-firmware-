@@ -174,7 +174,8 @@ void BlynkManagerN2::update() {
 }
 
 String BlynkManagerN2::statusJson() const {
-  String j = "{\"state\":\"" + state + "\",\"connected\":";
+  String j; j.reserve(120);
+  j = "{\"state\":\""; j += state; j += "\",\"connected\":";
   j += Blynk.connected() ? "true" : "false";
   j += "}";
   return j;

@@ -170,7 +170,8 @@ void MqttManagerN2::publishRelayState() {
 bool MqttManagerN2::connected() const { return mqttClient.connected(); }
 
 String MqttManagerN2::statusJson() const {
-  String s = "{\"configured\":" + String(configured ? "true" : "false");
+  String s; s.reserve(220);
+  s = "{\"configured\":"; s += configured ? "true" : "false";
   s += ",\"connected\":" + String(connected() ? "true" : "false");
   s += ",\"state\":\"" + state + "\",\"deviceId\":\"" + deviceId + "\"}";
   return s;
