@@ -19,7 +19,6 @@ void setup() {
   button.begin();
   wifiManager.begin();
   webDashboard.begin();
-  blynkManager.begin();
   mqttManager.begin();
   timerSchedule.begin();
 }
@@ -29,7 +28,6 @@ void loop() {
   wifiManager.update();
   timeManager.update();
   webDashboard.update();
-  blynkManager.update();
   mqttManager.update();
   timerSchedule.update();
   activityLog.update();
