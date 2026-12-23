@@ -37,3 +37,8 @@ Koreksi dashboard ini mengatasi kelemahan yang ditemukan di source, tetapi penye
 - Jangan bagikan password MQTT atau file backup yang berisi kredensial.
 - Dashboard lokal belum memakai autentikasi; jangan expose ke jaringan yang tidak dipercaya.
 - Offline policy tetap lokal: MQTT offline tidak boleh menghentikan relay, timer, jadwal, tombol fisik, atau dashboard lokal.
+
+
+## Koreksi lanjutan: validasi PEM CA
+
+Pada pengujian simpan konfigurasi dari dashboard, ditemukan bahwa konstanta CA bawaan dibungkus raw string dengan newline tepat setelah pembuka. Fungsi `saveConfig()` sebelumnya langsung memeriksa `startsWith("-----BEGIN CERTIFICATE-----")`, sehingga CA bawaan ditolak walaupun sertifikat valid. Koreksi: panggil `trim()` pada salinan CA sebelum validasi PEM. Dampak: kolom CA boleh dikosongkan dan firmware dapat menggunakan CA bawaan. Build perangkat tetap perlu diverifikasi melalui Arduino/GitHub Actions sebelum flash.
