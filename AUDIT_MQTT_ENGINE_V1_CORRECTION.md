@@ -42,3 +42,12 @@ Koreksi dashboard ini mengatasi kelemahan yang ditemukan di source, tetapi penye
 ## Koreksi lanjutan: validasi PEM CA
 
 Pada pengujian simpan konfigurasi dari dashboard, ditemukan bahwa konstanta CA bawaan dibungkus raw string dengan newline tepat setelah pembuka. Fungsi `saveConfig()` sebelumnya langsung memeriksa `startsWith("-----BEGIN CERTIFICATE-----")`, sehingga CA bawaan ditolak walaupun sertifikat valid. Koreksi: panggil `trim()` pada salinan CA sebelum validasi PEM. Dampak: kolom CA boleh dikosongkan dan firmware dapat menggunakan CA bawaan. Build perangkat tetap perlu diverifikasi melalui Arduino/GitHub Actions sebelum flash.
+
+
+## Koreksi lanjutan 23 Desember 2026
+- Memperbaiki retry Wi-Fi: kredensial salah pada koneksi awal hanya dicoba satu kali; reconnect bertahap hanya aktif setelah pernah tersambung.
+- NVS kini memeriksa keberhasilan `Preferences.begin()`. Jika gagal, getter memakai fallback dan operasi tulis tidak dilakukan; endpoint konfigurasi dan restore mengembalikan HTTP 503.
+- Relay disiapkan OFF sebelum status tersimpan dipulihkan; ACTIVE HIGH tidak diubah.
+- Backup/restore kini menyertakan MQTT credentials dan CA certificate. Restore schema V1 lama tanpa objek MQTT tetap diterima. Semua validasi dilakukan sebelum perubahan NVS.
+- JSON buffer 8 KB menggunakan alokasi dinamis, bukan stack lokal.
+- Tidak ada Arduino CLI/PlatformIO pada lingkungan audit; kompilasi final harus diverifikasi melalui GitHub Actions.

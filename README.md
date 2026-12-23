@@ -160,3 +160,12 @@ Build validation is required using the repository GitHub Actions Arduino ESP32 w
 ## Koreksi audit kompatibilitas APK Novia Home (22 Desember 2026)
 
 Status autentikasi Blynk yang pernah berhasil kini disimpan persisten pada Preferences dengan key `blynk_validated`. Token baru yang disimpan melalui dashboard ditandai belum tervalidasi dan memerlukan tombol **Hubungkan Blynk**. Pada boot, reconnect otomatis hanya berjalan untuk token yang sebelumnya telah berhasil login. Ini mencegah token salah yang tersimpan memicu percobaan koneksi berulang tanpa batas. Rincian kontrak pin dan pengaturan APK ada di `AUDIT_KOMPATIBILITAS_NOVIA_HOME.md`.
+
+
+## Koreksi audit lanjutan (23 Desember 2026)
+- Wi-Fi tidak lagi mengulang otomatis kredensial yang gagal pada percobaan pertama; retry bertahap hanya diaktifkan setelah STA pernah berhasil terhubung.
+- Preferences/NVS memeriksa hasil `begin()`. Jika namespace gagal dibuka, pembacaan memakai nilai fallback, penulisan NVS dihentikan, kontrol runtime relay tetap tersedia, dan endpoint konfigurasi/restore terkait mengembalikan HTTP 503.
+- Inisialisasi relay menyiapkan output dalam kondisi OFF terlebih dahulu sebelum memulihkan status relay tersimpan. Polaritas tetap ACTIVE HIGH.
+- Backup JSON kini menyertakan konfigurasi MQTT (device ID, host, port, username, password, CA). Restore tetap menerima backup schema V1 lama tanpa objek MQTT; konfigurasi MQTT divalidasi sebelum penulisan NVS.
+- Dokumen JSON besar memakai alokasi dinamis agar tidak menempatkan buffer 8 KB pada stack handler WebServer.
+- Validasi kompilasi Arduino dan hardware tetap wajib dilakukan. Lingkungan audit ini tidak memiliki Arduino CLI/PlatformIO, sehingga paket tidak dinyatakan compile-tested.
