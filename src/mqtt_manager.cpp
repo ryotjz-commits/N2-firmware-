@@ -140,6 +140,7 @@ void MqttManagerN2::publishAutomationState() {
     c["channel"] = i + 1;
     uint32_t remaining = 0;
     c["timerActive"] = timerSchedule.getTimerStatus(i, remaining);
+    c["timerTarget"] = storage.getTimer(i).target;
     c["remainingMs"] = remaining;
     c["timerPaused"] = timerSchedule.isTimerPaused(i);
     ChannelSchedule schedule;
