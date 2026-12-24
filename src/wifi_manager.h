@@ -8,10 +8,14 @@ public:
   void update();
   bool connected() const;
   String scanJson();
-  bool connectSaved();                // true jika percobaan baru dimulai
+  bool connectSaved(bool force = false); // force membatalkan percobaan STA lama
   String statusJson() const;
 private:
   uint32_t connectStartedAt = 0;
+  uint32_t bootConnectAt = 0;
+  bool bootConnectPending = false;
+  bool apReady = false;
+  void ensureAP();
   bool attemptActive = false;
   bool scanActive = false;
   bool everConnected = false;
