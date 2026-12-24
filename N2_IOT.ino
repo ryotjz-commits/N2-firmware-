@@ -17,8 +17,8 @@ void setup() {
   activityLog.begin();
   relay.begin();                 // Restore output sebelum WiFi/Blynk dimulai
   button.begin();
-  wifiManager.begin();
-  webDashboard.begin();
+  wifiManager.begin();           // AP aktif lebih dulu.
+  webDashboard.begin();          // HTTP siap sebelum STA mulai (delay 4 detik).
   mqttManager.begin();
   timerSchedule.begin();
 }
