@@ -7,7 +7,11 @@ WiFiManagerN2 wifiManager;
 
 void WiFiManagerN2::begin() {
   WiFi.mode(WIFI_AP_STA);
-  WiFi.setAutoReconnect(false);       // Jangan retry otomatis dengan password salah
+  // ESP32 hanya mendukung Wi-Fi 2.4 GHz. Matikan power-save agar proses
+  // asosiasi/reconnect lebih konsisten pada kombinasi router tertentu.
+  WiFi.setSleep(false);
+  // Reconnect dikelola sendiri di update() agar tidak bertabrakan dengan AP/scan.
+  WiFi.setAutoReconnect(false);
   WiFi.softAPConfig(IPAddress(192,168,4,1), IPAddress(192,168,4,1), IPAddress(255,255,255,0));
   WiFi.softAP(AP_SSID, AP_PASSWORD);   // AP tetap hidup apa pun hasil STA
   state = "siap_tidak_terhubung";
@@ -41,10 +45,10 @@ bool WiFiManagerN2::connectSaved() {
   if (!ssid.length()) { state = "ssid_kosong"; return false; }
 
   WiFi.disconnect(false, false);
-  // Klik Hubungkan adalah percobaan manual baru; kegagalan kredensialnya
-  // tidak boleh mewarisi hak auto-reconnect dari koneksi lama.
+  // Percobaan manual memulai ulang backoff. Jika asosiasi pertama gagal karena
+  // router belum siap/interferensi sementara, manager tetap mencoba kembali.
   everConnected = false;
-  retrySavedCredentials = false; // Retry otomatis baru diizinkan setelah STA pernah sukses.
+  retrySavedCredentials = true;
   reconnectAttemptCount = 0;
   nextReconnectAt = 0;
   attemptActive = true;
@@ -71,18 +75,16 @@ void WiFiManagerN2::update() {
 
   // Beri kesempatan penuh hingga timeout; WL_CONNECT_FAILED dapat bersifat
   // sementara pada beberapa versi core/router, jadi tidak langsung dianggap final.
-  if (attemptActive && (uint32_t)(millis() - connectStartedAt) >= 20000UL) {
+  if (attemptActive && (uint32_t)(millis() - connectStartedAt) >= 30000UL) {
     attemptActive = false;
     WiFi.disconnect(false, false); // AP tetap aktif.
-    if (retrySavedCredentials && everConnected) {
-      state = "router_terputus_mencoba_kembali";
-      nextReconnectAt = millis() + reconnectDelay();
-      if (reconnectAttemptCount < 4) ++reconnectAttemptCount;
-    } else {
-      state = "gagal_periksa_password";
-      retrySavedCredentials = false;
-      nextReconnectAt = 0;
-    }
+    state = everConnected ? "router_terputus_mencoba_kembali"
+                          : "gagal_mencoba_kembali_periksa_router";
+    // Jangan berhenti setelah satu kegagalan. Password benar pun dapat gagal
+    // sementara karena router sibuk, kanal, atau negosiasi keamanan.
+    retrySavedCredentials = true;
+    nextReconnectAt = millis() + reconnectDelay();
+    if (reconnectAttemptCount < 4) ++reconnectAttemptCount;
   } else if (!attemptActive && state == "terhubung") {
     // WiFi hilang setelah sebelumnya berhasil: mulai recovery bertahap.
     state = everConnected ? "router_terputus_mencoba_kembali" : "terputus_tekan_hubungkan";
@@ -117,7 +119,17 @@ String WiFiManagerN2::statusJson() const {
   j = "{\"state\":\""; j += state; j += "\",\"connected\":";
   j += connected() ? "true" : "false";
   String ssid = WiFi.SSID(); ssid.replace("\\", "\\\\"); ssid.replace("\"", "\\\"");
-  j += ",\"ssid\":\"" + ssid + "\",\"ip\":\"" + WiFi.localIP().toString() + "\"}";
+  j += ",\"ssid\":\"" + ssid + "\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
+  j += ",\"statusCode\":"; j += String((int)WiFi.status());
+  j += ",\"attemptActive\":"; j += attemptActive ? "true" : "false";
+  j += ",\"retryEnabled\":"; j += retrySavedCredentials ? "true" : "false";
+  j += ",\"retryAttempt\":"; j += String(reconnectAttemptCount);
+  j += ",\"retryInMs\":";
+  uint32_t retryIn = (retrySavedCredentials && !attemptActive &&
+                      (int32_t)(nextReconnectAt - millis()) > 0)
+                         ? (uint32_t)(nextReconnectAt - millis()) : 0;
+  j += String(retryIn);
+  j += "}";
   return j;
 }
 
