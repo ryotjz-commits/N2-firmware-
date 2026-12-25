@@ -490,7 +490,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
     </div>
     <div class="panel">
       <h3>Blynk IoT</h3>
-      <p class="muted">Template Novia Home ditetapkan di firmware. Masukkan Auth Token perangkat.</p>
+      <p class="muted">Template N2 ditetapkan di firmware. Masukkan Auth Token perangkat.</p>
       <label for="token">Auth Token</label>
       <input id="token" type="password" placeholder="Masukkan Auth Token Blynk">
       <div class="btnrow">
@@ -516,7 +516,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);vertical-
     </div>
     <div class="panel">
       <h3>Mapping Virtual Pin Relay</h3>
-      <p class="muted">Samakan persis dengan Virtual Pin CH1–CH4 di aplikasi Novia Home. V4–V23 juga dipakai timer/jadwal N2. Jika salah satu pin rentang ini dipakai relay, APK otomatis menonaktifkan panel otomatisasi untuk perangkat tersebut.</p>
+      <p class="muted">Samakan persis dengan Virtual Pin CH1–CH4 di aplikasi N2. V4–V23 juga dipakai timer/jadwal N2. Jika salah satu pin rentang ini dipakai relay, APK otomatis menonaktifkan panel otomatisasi untuk perangkat tersebut.</p>
       <div class="formgrid">
         <div><label for="rvpin0">CH1 · Virtual Pin</label><input id="rvpin0" inputmode="numeric" maxlength="3" placeholder="0"></div>
         <div><label for="rvpin1">CH2 · Virtual Pin</label><input id="rvpin1" inputmode="numeric" maxlength="3" placeholder="1"></div>
