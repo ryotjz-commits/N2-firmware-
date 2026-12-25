@@ -4,7 +4,6 @@
 #include "src/button.h"
 #include "src/wifi_manager.h"
 #include "src/web_dashboard.h"
-#include "src/blynk_manager.h"
 #include "src/timer_schedule.h"
 #include "src/time_manager.h"
 #include "src/activity_log.h"
@@ -15,7 +14,7 @@ void setup() {
   storage.begin();
   timeManager.begin();
   activityLog.begin();
-  relay.begin();                 // Restore output sebelum WiFi/Blynk dimulai
+  relay.begin();                 // Restore output lokal sebelum jaringan dimulai
   button.begin();
   wifiManager.begin();
   webDashboard.begin();
