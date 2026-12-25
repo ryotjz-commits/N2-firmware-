@@ -930,17 +930,17 @@ void WebDashboard::begin() {
   });
   server.on("/api/scan", HTTP_GET, [] { sendJson(wifiManager.scanJson()); });
   server.on("/api/wifi", HTTP_POST, [] {
-    if (!storage.isReady()) { server.send(503, "application/json", "{\\"ok\\":false,\\"error\\":\\"NVS tidak tersedia\\"}"); return; }
+    if (!storage.isReady()) { server.send(503, "application/json", "{\"ok\":false,\"error\":\"NVS tidak tersedia\"}"); return; }
     const String ssid = server.arg("ssid");
     const String pass = server.arg("pass");
     if (!ssid.length() || ssid.length() > 32 || pass.length() > 64 ||
         (pass.length() > 0 && pass.length() < 8)) {
-      server.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"SSID harus 1-32 karakter; password kosong atau 8-64 karakter\\"}");
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"SSID harus 1-32 karakter; password kosong atau 8-64 karakter\"}");
       return;
     }
     storage.putString("wifi_ssid", ssid);
     storage.putString("wifi_pass", pass);
-    sendJson("{\\"ok\\":true}");
+    sendJson("{\"ok\":true}");
   });
   server.on("/api/wifi/connect", HTTP_POST, [] {
     if (!wifiManager.connectSaved()) {
