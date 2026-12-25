@@ -122,21 +122,39 @@ String WiFiManagerN2::statusJson() const {
 }
 
 String WiFiManagerN2::scanJson() {
-  // Scan STA dapat memindahkan kanal radio dan mengganggu koneksi router.
-  // Minta pengguna scan saat STA tidak sedang terhubung/mencoba koneksi.
+  // Jangan scan saat STA sedang terhubung/bernegosiasi: pada ESP32 AP+STA,
+  // STA dapat memaksa perpindahan kanal radio dan memutus klien AP.
   if (attemptActive || WiFi.status() == WL_CONNECTED) {
-    return "{\"scanning\":false,\"busy\":true,\"networks\":[]}";
+    return "{\"scanning\":false,\"busy\":true,\"reason\":\"sta_busy\",\"networks\":[]}";
   }
 
+  const uint32_t now = millis();
   int n = WiFi.scanComplete();
+
   if (!scanActive) {
-    if (n >= 0) WiFi.scanDelete();
-    WiFi.scanNetworks(true, true); // Asynchronous; loop utama tetap berjalan.
+    if ((int32_t)(now - nextScanAllowedAt) < 0) {
+      return "{\"scanning\":false,\"busy\":true,\"reason\":\"cooldown\",\"networks\":[]}";
+    }
+
+    // Bersihkan hasil scan sebelumnya sebelum memulai scan baru.
+    if (n >= 0 || n == WIFI_SCAN_FAILED) WiFi.scanDelete();
+
+    // Passive scan + dwell pendek mengurangi beban radio dan waktu AP
+    // berpindah kanal. Async menjaga loop utama tetap melayani relay/web.
+    const int16_t scanResult = WiFi.scanNetworks(true, true, true, 60);
+    if (scanResult == WIFI_SCAN_FAILED) {
+      WiFi.scanDelete();
+      nextScanAllowedAt = now + 20000UL;
+      return "{\"scanning\":false,\"busy\":false,\"networks\":[]}";
+    }
     scanActive = true;
+    nextScanAllowedAt = now + 20000UL; // Batasi scan berulang dari tombol/polling.
     return "{\"scanning\":true,\"networks\":[]}";
   }
+
   if (n == WIFI_SCAN_RUNNING) return "{\"scanning\":true,\"networks\":[]}";
   if (n == WIFI_SCAN_FAILED) {
+    WiFi.scanDelete();
     scanActive = false;
     return "{\"scanning\":false,\"networks\":[]}";
   }

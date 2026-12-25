@@ -14,6 +14,7 @@ private:
   uint32_t connectStartedAt = 0;
   bool attemptActive = false;
   bool scanActive = false;
+  uint32_t nextScanAllowedAt = 0;
   bool everConnected = false;
   bool retrySavedCredentials = false;
   uint32_t nextReconnectAt = 0;
