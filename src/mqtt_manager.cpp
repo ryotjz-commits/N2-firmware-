@@ -171,7 +171,21 @@ void MqttManagerN2::onMessage(char* topic, uint8_t* payload, unsigned int length
   bool ok = false;
   String result = "perintah_tidak_dikenal";
 
-  if (action == "relay") {
+  // App meminta snapshot setelah subscribe/reconnect. Kirim seluruh state
+  // sebagai retained agar kartu dashboard langsung sinkron tanpa membuka web lokal.
+  if (action == "sync") {
+    publishRelayState();
+    publishAutomationState();
+    StaticJsonDocument<256> status;
+    status["online"] = true;
+    status["device"] = deviceId;
+    status["ip"] = WiFi.localIP().toString();
+    String statusPayload;
+    serializeJson(status, statusPayload);
+    mqttClient.publish(statusTopic.c_str(), statusPayload.c_str(), true);
+    ok = true;
+    result = "state_dikirim";
+  } else if (action == "relay") {
     int channel = doc["channel"] | 0;
     if (channel >= 1 && channel <= 4 && (doc["state"].is<bool>() || doc["state"].is<int>())) {
       int value = doc["state"].is<bool>() ? (doc["state"].as<bool>() ? 1 : 0) : doc["state"].as<int>();
