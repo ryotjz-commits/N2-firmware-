@@ -198,6 +198,12 @@ void MqttManagerN2::onMessage(char* topic, uint8_t* payload, unsigned int length
     if (channel >= 1 && channel <= 4 && operation == "cancel") {
       timerSchedule.cancelTimer((uint8_t)(channel - 1));
       ok = true; result = "timer_dibatalkan";
+    } else if (channel >= 1 && channel <= 4 && operation == "pause") {
+      ok = timerSchedule.pauseTimer((uint8_t)(channel - 1));
+      result = ok ? "timer_dijeda" : "timer_tidak_aktif_atau_sudah_dijeda";
+    } else if (channel >= 1 && channel <= 4 && operation == "resume") {
+      ok = timerSchedule.resumeTimer((uint8_t)(channel - 1));
+      result = ok ? "timer_dilanjutkan" : "timer_tidak_dapat_dilanjutkan";
     } else if (channel >= 1 && channel <= 4 && operation == "start" &&
                (doc["target"].is<bool>() || doc["target"].is<int>())) {
       uint32_t duration = doc["durationMs"] | 0UL;

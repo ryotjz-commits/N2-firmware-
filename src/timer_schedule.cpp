@@ -18,12 +18,14 @@ void TimerSchedule::begin() {
       timerStart[i] = now;
       lastPersistAt[i] = now;
       timerPaused[i] = true;
+      timerWaitingForTime[i] = true;
     } else if (t.active) {
       ChannelTimer empty;
       storage.setTimer(i, empty);
       timerStart[i] = 0;
       lastPersistAt[i] = 0;
       timerPaused[i] = false;
+      timerWaitingForTime[i] = false;
     }
   }
 }
@@ -38,10 +40,42 @@ void TimerSchedule::startTimer(uint8_t ch, bool target, uint32_t durationMs) {
   timerStart[ch] = millis();
   lastPersistAt[ch] = timerStart[ch];
   timerPaused[ch] = false; // Timer baru adalah durasi monotonic, bisa berjalan offline.
+  timerWaitingForTime[ch] = false;
   scheduleApplied[ch] = false;
   storage.setTimer(ch, t);
   activityLog.add("TIMER", String("Timer CH")+String(ch+1)+" dimulai; target "+(target?"ON":"OFF")+", durasi "+String(durationMs/60000UL)+" menit");
   mqttManager.publishAutomationState();
+}
+
+bool TimerSchedule::pauseTimer(uint8_t ch) {
+  if (ch >= 4) return false;
+  ChannelTimer t = storage.getTimer(ch);
+  if (!t.active || timerPaused[ch]) return false;
+  const uint32_t elapsed = (uint32_t)(millis() - timerStart[ch]);
+  if (elapsed >= t.remainingMs) return false;
+  t.remainingMs -= elapsed;
+  t.startedAt = millis();
+  storage.setTimer(ch, t);
+  timerStart[ch] = millis();
+  lastPersistAt[ch] = timerStart[ch];
+  timerPaused[ch] = true;
+  timerWaitingForTime[ch] = false;
+  activityLog.add("TIMER", String("Timer CH") + String(ch + 1) + " dijeda");
+  mqttManager.publishAutomationState();
+  return true;
+}
+
+bool TimerSchedule::resumeTimer(uint8_t ch) {
+  if (ch >= 4) return false;
+  ChannelTimer t = storage.getTimer(ch);
+  if (!t.active || !timerPaused[ch] || t.remainingMs == 0) return false;
+  timerStart[ch] = millis();
+  lastPersistAt[ch] = timerStart[ch];
+  timerPaused[ch] = false;
+  timerWaitingForTime[ch] = false;
+  activityLog.add("TIMER", String("Timer CH") + String(ch + 1) + " dilanjutkan");
+  mqttManager.publishAutomationState();
+  return true;
 }
 
 void TimerSchedule::cancelTimer(uint8_t ch) {
@@ -51,6 +85,7 @@ void TimerSchedule::cancelTimer(uint8_t ch) {
   timerStart[ch] = 0;
   lastPersistAt[ch] = 0;
   timerPaused[ch] = false;
+  timerWaitingForTime[ch] = false;
   scheduleApplied[ch] = false;
   mqttManager.publishAutomationState();
 }
@@ -132,13 +167,20 @@ void TimerSchedule::update() {
     if (!t.active) { timerPaused[i] = false; continue; }
 
     if (timerPaused[i]) {
+      // Explicit user pause must remain paused. Only a timer held during boot
+      // recovery may auto-resume after NTP becomes valid.
+      if (!timerWaitingForTime[i]) {
+        timerRunning[i] = true; // Prevent schedule from taking over this channel.
+        continue;
+      }
       if (!timeManager.isValid()) {
-        timerRunning[i] = true; // Tetap menahan schedule agar tidak mengambil alih channel.
+        timerRunning[i] = true;
         continue;
       }
       timerStart[i] = now;
       lastPersistAt[i] = now;
       timerPaused[i] = false;
+      timerWaitingForTime[i] = false;
       activityLog.add("TIMER", String("Timer CH")+String(i+1)+" dilanjutkan setelah waktu valid");
       mqttManager.publishAutomationState();
     }
